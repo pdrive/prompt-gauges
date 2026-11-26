@@ -5,7 +5,7 @@ import type { Config, Ctx, Level } from '../types'
 
 // The context window's fill in the prompt footer's mode slot, beside the model name: a five-cell bar
 // ("■■☐☐☐", the filled squares colored by level, the empty ones dim), then "ctx 35% 353k".
-// The desktop slot is cut at a fixed width (about four squares beside the full text), whatever room is
+// The desktop slot is cut at a fixed width (about 21 characters, bar included), whatever room is
 // free beside it: the bar's length is a setting.
 // Figures come from the last API response. Then, a setting, the output style's first letter ("C" for
 // Concise, "D" for default; the slot has no room for its name) or the window ("/1M").

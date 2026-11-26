@@ -1,7 +1,8 @@
 # Written by Claude Code when a mod loads
 plugins/*/.claude-plugin/types/
 
-# Session handoff and task index, local only
+# Local only: Claude Code's per-checkout settings, the session handoff and task index
+.claude/settings.local.json
 docs/HANDOFF.md
 docs/next-session.md
 
