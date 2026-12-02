@@ -115,7 +115,7 @@ Settings, with `/config` (defaults shown). Whole numbers, 0 is off; the levels a
 /config limit-band.usage_file=       # absolute path to also write the limits to as JSON (off by default)
 ```
 
-`usage_file` lets another program show the limits (a widget, a stream deck): each new reading is written as `{"updated_at": 1767225600, "five_hour": {"percent": 42, "resets_at": 1767231000}, "seven_day": {...}}`, times in unix seconds. A window Claude Code drops after its reset keeps its last reading, so `resets_at` in the past means it has reset.
+`usage_file` lets another program show the limits (a widget, a stream deck): each new reading is written as `{"updated_at": 1767225600, "five_hour": {"percent": 42, "resets_at": 1767231000}, "seven_day": {...}}`, times in unix seconds. A window Claude Code drops after its reset keeps its last reading, so `resets_at` in the past means it has reset. On Windows with the Claude desktop app, pick a path outside `AppData` (e.g. under `%USERPROFILE%\.cache`): the app is an MSIX package, so a new file it writes under `AppData` lands in its private package folder, where other programs never see it.
 
 With Cache Maxxer installed, it shares the row with Cache Maxxer's band (moving under it while that band's detail is open) and gives that band fixed-width digits, so its ticking seconds don't nudge the row; without it, it takes the row alone. If the two land on separate lines, list `limit-band@prompt-gauges` before `cache-maxxer@vayaan-labs` in `enabledPlugins` in `~/.claude/settings.json` and run `/reload-plugins`: the shared row needs limit-band drawn around Cache Maxxer's band, which follows that order.
 
