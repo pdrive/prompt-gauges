@@ -29,6 +29,9 @@ Newest first. `claude plugin list` shows the version you have; `claude plugin up
 
 ## limit-band
 
+### 0.9.0
+- `usage_file` (off by default): each new reading of the 5-hour and 7-day limits is also written to that file as JSON, for a widget or stream deck.
+
 ### 0.8.1
 - Shorter times, `67% 2h21m ↑126% · 7d 33% 4d17h ↑102%`, so three-digit percents still fit on one row beside Cache Maxxer's band.
 

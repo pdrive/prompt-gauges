@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { withTabularDigits, barCells, barSvg, barTitle, elapsedOf, fillOf, hintPaceOf, label, PACE_COLORS, paceHint, paceOf, projectedOf, textRuns, toLimits, toPaceConfig, untilReset } from '../hooks/register'
+import { withTabularDigits, barCells, barSvg, barTitle, elapsedOf, fillOf, hintPaceOf, label, PACE_COLORS, paceHint, paceOf, projectedOf, textRuns, toLimits, toPaceConfig, untilReset, usageFileText } from '../hooks/register'
 
 const NOW = Date.parse('2026-10-14T20:00:00Z')
 
@@ -173,4 +173,21 @@ test('the band draws on terminal and desktop once a reading arrives', async ($, 
     expect(await ui.find({ type: 'Text', text: /42% 1h30m · 7d 18% 2d2h/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('usage_file: percent and reset in unix seconds; a dropped window keeps the last one', async () => {
+  const S = (ms: number) => Math.round(ms / 1000)
+  const first = JSON.parse(usageFileText({ fiveHour: at(42, 90), sevenDay: at(18, 3000) }, null, NOW))
+  expect(first).toEqual({
+    updated_at: S(NOW),
+    five_hour: { percent: 42, resets_at: S(NOW + 90 * 60_000) },
+    seven_day: { percent: 18, resets_at: S(NOW + 3000 * 60_000) },
+  })
+  // The 5-hour window reset and was dropped: its last reading stays, the 7-day one updates
+  const later = JSON.parse(usageFileText({ fiveHour: null, sevenDay: at(19, 2900) }, JSON.stringify(first), NOW + H))
+  expect(later.five_hour).toEqual(first.five_hour)
+  expect(later.seven_day.percent).toBe(19)
+  expect(later.updated_at).toBe(S(NOW + H))
+  // Nothing readable before: nulls, no throw
+  expect(JSON.parse(usageFileText({ fiveHour: null, sevenDay: null }, 'not json', NOW))).toEqual({ updated_at: S(NOW), five_hour: null, seven_day: null })
 })

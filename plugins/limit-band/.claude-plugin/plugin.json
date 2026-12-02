@@ -1,6 +1,6 @@
 {
   "name": "limit-band",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "A thin line above the prompt for the 5-hour usage limit, colored by pace (where it would end at the current rate), with its time to reset, a tick at the window's clock and the 7-day limit beside it",
   "types": "./types/index.d.ts",
   "author": {
@@ -53,6 +53,12 @@
       "min": 0,
       "max": 168,
       "default": 12
+    },
+    "usage_file": {
+      "type": "string",
+      "title": "Write the limits to a file",
+      "description": "An absolute path: each new reading of the 5-hour and 7-day limits is written there as JSON (percent, reset in unix seconds), for a widget or stream deck to read. Empty (the default) is off.",
+      "default": ""
     }
   }
 }

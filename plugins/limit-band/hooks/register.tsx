@@ -237,15 +237,51 @@ export function barCells(percent: number, elapsed: number | null): { kind: 'fill
   return runs
 }
 
+type FileWindow = { percent: number; resets_at: number | null }
+
+const toFileWindow = (w: Window | null): FileWindow | null =>
+  w === null ? null : { percent: w.percent, resets_at: w.resetsAt === null ? null : Math.round(w.resetsAt / 1000) }
+
+// The `usage_file` text: each window's percent and reset in unix seconds, and when it was written.
+// A window missing from this reading (Claude Code drops one once it resets) keeps the file's last one,
+// whose `resets_at` then says it is over.
+export function usageFileText(limits: Limits, previous: string | null, now: number): string {
+  let prev: { five_hour?: FileWindow | null; seven_day?: FileWindow | null } = {}
+  try {
+    prev = previous ? JSON.parse(previous) : {}
+  } catch {
+    // Not ours or cut short: start over
+  }
+  return JSON.stringify({
+    updated_at: Math.round(now / 1000),
+    five_hour: toFileWindow(limits.fiveHour) ?? prev.five_hour ?? null,
+    seven_day: toFileWindow(limits.sevenDay) ?? prev.seven_day ?? null,
+  })
+}
+
 export const register: Register = (on, options) => {
   const paceCfg = toPaceConfig(options)
+  const usageFile = typeof options.usage_file === 'string' ? options.usage_file.trim() : ''
   let timer: { cancel: () => void } | null = null
+
+  // Mirrors each new reading to `usage_file` when set; a file that can't be written leaves the band as it is.
+  const mirror = async (fs: { read: (p: string) => Promise<string>; write: (p: string, t: string) => Promise<void> }, limits: Limits, now: number) => {
+    if (usageFile === '') return
+    try {
+      const previous = await fs.read(usageFile).catch(() => null)
+      await fs.write(usageFile, usageFileText(limits, previous, now))
+    } catch {
+      // Left for the next reading
+    }
+  }
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     try {
       const usage = await $.session.usage()
-      await update($, limitsAtom, () => toLimits(usage.rateLimits))
+      const limits = toLimits(usage.rateLimits)
+      await update($, limitsAtom, () => limits)
+      await mirror({ read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t) }, limits, await $.clock.now())
     } catch {
       // No reading yet: the band waits for the first response
     }
@@ -258,7 +294,11 @@ export const register: Register = (on, options) => {
   })
 
   on('session.measure', async ($, e, next) => {
-    if (e.changed.includes('rateLimits')) await update($, limitsAtom, () => toLimits(e.rateLimits))
+    if (e.changed.includes('rateLimits')) {
+      const limits = toLimits(e.rateLimits)
+      await update($, limitsAtom, () => limits)
+      await mirror({ read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t) }, limits, await $.clock.now())
+    }
     return next(e)
   })
 
