@@ -409,7 +409,7 @@ function choiceCells(v: View, a: Actions, s: Surface, names: Names, room: number
     return { key: which, width: s.buttonWidth(label), button: { key: which, label, isPrimary: false, press: () => a.togglePicker(which) } }
   }
   const items = v.expanded ? pingsItems(v) : []
-  if (v.paused !== '') items.push(names === FULL_NAMES ? `Paused: you have been idle for ${v.paused}.` : `Paused: idle for ${v.paused}.`)
+  if (v.paused !== '') items.push(names === FULL_NAMES ? `Paused: no renewal past ${v.paused} idle.` : `Paused at ${v.paused} idle.`)
   return [choice('lead'), choice('cap'), ...items.flatMap((text, i) => textCells(`ping${i}`, [muted(text)], room))]
 }
 

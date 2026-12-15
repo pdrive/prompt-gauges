@@ -301,7 +301,7 @@ function keepWarmRow(el: Desktop, v: View, a: Actions) {
 // What the pings have done and why keep warm paused, a drawing beside the band's buttons.
 function keepWarmNotes(v: View): Piece | null {
   const notes = v.expanded ? pingsItems(v).filter(n => n !== 'No pings yet.') : []
-  if (v.paused !== '') notes.push(`Paused: you have been idle for ${v.paused}.`)
+  if (v.paused !== '') notes.push(`Paused: no renewal past ${v.paused} idle.`)
   if (notes.length === 0) return null
   const text = notes.join('  ·  ')
   return { body: `<text class="muted" x="0" y="13" font-size="12">${esc(text)}</text>`, width: Math.ceil(textInk(text, 12, 400)) + 1, height: 21, alt: text }

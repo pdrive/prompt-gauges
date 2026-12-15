@@ -547,7 +547,7 @@ idleCap('keep warm stops once the person has been idle past the cap', async ($, 
   await closed.unmount()
   // Open, the keep-warm row says why.
   await openDetail($)
-  expect(await readableOf(await band($, 'terminal'))).toMatch(/Paused: (you have been )?idle for 1h\./)
+  expect(await readableOf(await band($, 'terminal'))).toMatch(/Paused(: no renewal past| at) 1h idle\./)
   await closeDetail($)
   // Collapsed, the Desktop says it by color: "warm" goes orange.
   expect(await warmerColor(await band($, 'desktop'))).toBe('#ff9800')
@@ -1008,7 +1008,7 @@ idleCap('the band fits its width with pings counted and keep warm paused for idl
   await clock.advance(66 * MINUTE)
   expect(fork.calls).toBeGreaterThan(5)
   await openDetail($)
-  await expectBandFits($, 'pings counted and paused', ['Paused: ', 'warm pings'])
+  await expectBandFits($, 'pings counted and paused', ['Paused', '1h idle', 'warm pings'])
 })
 
 test('the cache band and the 5-hour limit draw on one row, and the limit moves under it while the detail is open', async ($, on) => {
@@ -1077,7 +1077,7 @@ idleCap('paused shows right after the last ping keep warm will send, while that 
     }
     if ((await closed()).label === 'Warm: paused ▴') break
   }
-  // Paused within a moment of the last ping, an hour (the cap) after the last message, the entry still live
+  // Paused within a moment of the last ping, before the hour (the cap) since the last message is up, the entry still live
   expect(calls).toBeGreaterThan(5)
   expect(elapsed - lastPingAt).toBeLessThanOrEqual(10 * 1000)
   expect(elapsed).toBeLessThan(60 * MINUTE)
