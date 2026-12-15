@@ -29,6 +29,10 @@ Newest first. `claude plugin list` shows the version you have; `claude plugin up
 
 ## limit-band
 
+### 0.11.1
+- Terminal: paused for idleness, the closed band's button reads `Warm: paused`, unhighlighted, instead of a row of its own.
+- `/limit-band` in a `-p` run says "Prompt cache:", not "Cache Maxxer:".
+
 ### 0.11.0
 - `show`: the cache and the limits, or either alone. Hiding the cache turns keep warm and its notices off.
 - Terminal: the closed band is one line, the countdown, `Warm: 3h ▴` (a list of off and each idle cap) and More; the cache length, hit rates, Warm now and how early it pings are under More.

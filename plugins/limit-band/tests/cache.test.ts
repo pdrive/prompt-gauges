@@ -538,7 +538,16 @@ idleCap('keep warm stops once the person has been idle past the cap', async ($, 
   await clock.advance(66 * MINUTE)
   const pinged = fork.calls
   expect(pinged).toBeGreaterThan(5)
+  // Closed, the terminal's Warm button says it, unhighlighted like off, and takes no row of its own.
+  const closed = await band($, 'terminal')
+  expect((await closed.find({ key: 'keep' }))?.props.label).toBe('Warm: paused ▴')
+  expect((await closed.find({ key: 'keep' }))?.props.variant).toBeUndefined()
+  expect(await readableOf(closed)).not.toContain('Paused')
+  await closed.unmount()
+  // Open, the keep-warm row says why.
+  await openDetail($)
   expect(await readableOf(await band($, 'terminal'))).toMatch(/Paused: (you have been )?idle for 1h\./)
+  await closeDetail($)
   // Collapsed, the Desktop says it by color: "warm" goes orange.
   expect(await warmerColor(await band($, 'desktop'))).toBe('#ff9800')
 

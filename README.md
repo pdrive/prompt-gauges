@@ -71,7 +71,7 @@ Settings, with `/config` (defaults shown). Thresholds are whole numbers from 0 t
 /config context-label.text_end=output style|window size|nothing
 ```
 
-## limit-band · v0.11.0
+## limit-band · v0.11.1
 
 One row above the prompt: the prompt cache on the left, the usage limits on the right.
 
@@ -85,7 +85,7 @@ Claude Code caches the conversation for 5 minutes or an hour; a message after it
 
 - **the countdown** to the cache's expiry, its dot green while warm, orange in the last sixth, red in the last thirtieth, then `expired`;
 - **keep warm**: a one-word request shortly before expiry (`lead`) keeps the cache alive, until you have been idle for `idle_cap`. On the desktop, `0` turns it off and `3`/`8` turn it on with that idle cap; `warm` is green while on, orange once paused for idleness, red while off;
-- **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal the closed band is one line: the countdown, **Warm: 3h ▴** (or `off`), which lists off and each idle cap, and **More ▴**, which opens the rest, with **Warm now**. In a terminal too narrow for both, the limits sit under it:
+- **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal the closed band is one line: the countdown, **Warm: 3h ▴** (`off`, or `paused` once you have been idle past the cap), which lists off and each idle cap, and **More ▴**, which opens the rest, with **Warm now**. In a terminal too narrow for both, the limits sit under it:
 
 ![limit-band in a narrow terminal: the cache countdown, Warm: 3h and More in a frame, the limits under it](docs/screenshot-terminal.png)
 

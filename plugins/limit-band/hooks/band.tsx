@@ -74,9 +74,12 @@ export function mainButtons(v: View, a: Actions): ButtonSpec[] {
   const hasCache = v.cache.startedAt > 0
   const on = v.settings.keepWarm
   // Closed, the terminal's band has one Warm button for keep warm and its idle cap: it opens their list.
+  // Paused for idleness it renews nothing, so it reads like off, the word saying why.
+  const isPaused = on && v.paused !== ''
+  const state = !on ? 'off' : isPaused ? 'paused' : capWord(v.settings.idleCap)
   const keep: ButtonSpec = v.expanded
     ? { key: 'keep', label: `Warm: ${on ? 'on' : 'off'}`, isPrimary: on, hotkey: 'k', press: a.toggleKeepWarm }
-    : { key: 'keep', label: `Warm: ${on ? capWord(v.settings.idleCap) : 'off'} ${v.picker === 'cap' ? '▾' : '▴'}`, isPrimary: on, hotkey: 'k', press: () => a.togglePicker('cap') }
+    : { key: 'keep', label: `Warm: ${state} ${v.picker === 'cap' ? '▾' : '▴'}`, isPrimary: on && !isPaused, hotkey: 'k', press: () => a.togglePicker('cap') }
   const specs: ButtonSpec[] = [keep]
   // A ping takes a few seconds to come back; meanwhile the button says it is on its way.
   // Collapsed, the terminal's band keeps to the countdown and keep warm; Warm now waits in the detail.
@@ -428,9 +431,9 @@ function keepWarmRows(el: Common, v: View, a: Actions, s: Surface, columns: numb
   return [...out, ...drawn.slice(0, at), ...options, ...drawn.slice(at)]
 }
 
-// The closed terminal band's Warm list: off, or on until idle for each cap, the current one highlighted.
 const capWord = (cap: string) => (cap === 'none' ? 'always' : cap)
 
+// The closed terminal band's Warm list: off, or on until idle for each cap, the current one highlighted.
 function warmCells(v: View, a: Actions, s: Surface): Cell[] {
   return ['off', ...OPTIONS.cap.map(o => o.value)].map(value => {
     const label = value === 'off' ? 'off' : capWord(value)
@@ -484,10 +487,7 @@ function bandBody(el: Common, v: View, columns: number, a: Actions, s: Surface, 
     if (v.breaks.length > 0) lines.push(...sectionRows(el, { key: 'break', label: 'Last break', cells: r => breakCells(v, r) }, room))
   }
   if (v.expanded && v.settings.keepWarm) lines.push(...keepWarmRows(el, v, a, s, room))
-  if (!v.expanded) {
-    if (v.picker === 'cap') lines.push(...flowRows(warmCells(v, a, s), c => c.width, 2, room).map((row, i) => buttonRow(row, `warmfor${i}`)))
-    if (v.settings.keepWarm && v.paused !== '') lines.push(textEl(el, [muted(`Paused: idle for ${v.paused}.`)], 'paused'))
-  }
+  if (!v.expanded && v.picker === 'cap') lines.push(...flowRows(warmCells(v, a, s), c => c.width, 2, room).map((row, i) => buttonRow(row, `warmfor${i}`)))
   // A blank row keeps the solid bar of the first line clear of the row above it.
   if (lines.length > 0) lines.push(<Box key="above-main" height={1} />)
   lines.push(...main)
