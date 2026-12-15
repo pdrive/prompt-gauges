@@ -542,6 +542,7 @@ idleCap('keep warm stops once the person has been idle past the cap', async ($, 
   const closed = await band($, 'terminal')
   expect((await closed.find({ key: 'keep' }))?.props.label).toBe('Warm: paused ▴')
   expect((await closed.find({ key: 'keep' }))?.props.variant).toBeUndefined()
+  expect(JSON.stringify(await closed.find({ key: 'keep' }))).toContain('"color":"warning"')
   expect(await readableOf(closed)).not.toContain('Paused')
   await closed.unmount()
   // Open, the keep-warm row says why.
@@ -863,6 +864,7 @@ fiveMinute('keep warm shows its choices in the band whenever it is on, and they 
 
     // Closed, one Warm button: it opens a list of off and every idle cap, on one row where it fits.
     expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: off ▴')
+    expect(JSON.stringify(await ui.find({ key: 'keep' }))).toContain('"color":"error"')
     await ui.press({ key: 'keep' })
     expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: off ▾')
     expect((await ui.find({ key: 'warm:off' }))?.props.variant).toBe('primary')
@@ -870,7 +872,8 @@ fiveMinute('keep warm shows its choices in the band whenever it is on, and they 
     await ui.press({ key: 'warm:3h' })
     expect(await ui.find({ key: 'warm:3h' })).toBeUndefined()
     expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: 3h ▴')
-    expect((await ui.find({ key: 'keep' }))?.props.variant).toBe('primary')
+    // Its value in the theme's green, as the Desktop colors "warm"; off was red
+    expect(JSON.stringify(await ui.find({ key: 'keep' }))).toContain('"color":"success"')
     expect(await ui.find({ key: 'cap' })).toBeUndefined()
     expect(await textsOf(ui)).not.toContain('No pings yet.')
 
@@ -979,9 +982,9 @@ slow('the band never draws a row wider than itself and loses nothing, from 40 to
 
   // Expiring soon says so in words as well as color.
   await clock.advance(52 * MINUTE)
-  await expectBandFits($, 'expiring soon, open', ['expiring soon'])
+  await expectBandFits($, 'expiring soon, open', ['expiring'])
   await closeDetail($)
-  await expectBandFits($, 'expiring soon, closed', ['expiring soon'])
+  await expectBandFits($, 'expiring soon, closed', ['expiring'])
 
   await clock.advance(9 * MINUTE)
   await expectBandFits($, 'expired, closed', ['expired', 're-writes'])
@@ -1048,4 +1051,54 @@ test('the cache band and the 5-hour limit draw on one row, and the limit moves u
   expect(alts.some(t => t.startsWith('Last '))).toBe(false)
   expect(alts.find(t => t.startsWith('This session:'))).toContain('saved')
   await open.unmount()
+})
+
+idleCap('paused shows right after the last ping keep warm will send, while that entry still has time left, a reload or not', async ($, on) => {
+  const { clock, fork, request } = await boot($, on)
+  await keepWarmOn($)
+  await request({ read: 0, written: 60_000, uncached: 30, output: 100 })
+  const closed = async () => {
+    const ui = await band($, 'terminal')
+    const state = { label: (await ui.find({ key: 'keep' }))?.props.label, text: await textsOf(ui) }
+    await ui.unmount()
+    return state
+  }
+  let elapsed = 0
+  let lastPingAt = 0
+  let calls = 0
+  while (elapsed < 70 * MINUTE) {
+    await clock.advance(10 * 1000)
+    elapsed += 10 * 1000
+    // A reload of the module half way runs session.start again; the idle cap keeps counting from the message
+    if (elapsed === 30 * MINUTE) await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+    if (fork.calls !== calls) {
+      calls = fork.calls
+      lastPingAt = elapsed
+    }
+    if ((await closed()).label === 'Warm: paused ▴') break
+  }
+  // Paused within a moment of the last ping, an hour (the cap) after the last message, the entry still live
+  expect(calls).toBeGreaterThan(5)
+  expect(elapsed - lastPingAt).toBeLessThanOrEqual(10 * 1000)
+  expect(elapsed).toBeLessThan(60 * MINUTE)
+  expect((await closed()).text).not.toContain('expired')
+  // No ping after it
+  await clock.advance(10 * MINUTE)
+  expect(fork.calls).toBe(calls)
+})
+
+fiveMinute('expiring soon shortens to expiring to keep the closed band one row', async ($, on) => {
+  const { clock, request } = await boot($, on)
+  await request({ read: 0, written: 60_000, uncached: 30, output: 100 })
+  // 40 seconds left of five minutes: in its last sixth
+  await clock.advance(4 * MINUTE + 20 * 1000)
+  const wide = await band($, 'terminal', 120)
+  expect(await textsOf(wide)).toContain('expiring soon')
+  await wide.unmount()
+  // A 59-column band: the countdown, its bar, "expiring" and both buttons on one row
+  const narrow = await band($, 'terminal', 59)
+  const [root] = await narrow.findAll({ type: 'Box' })
+  expect(await textsOf(narrow)).toContain('expiring')
+  expect(await textsOf(narrow)).not.toContain('expiring soon')
+  expect(linesOf(root)).toBe(2)
 })

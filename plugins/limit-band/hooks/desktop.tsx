@@ -105,7 +105,7 @@ function instrument(v: View) {
   const inkEnd = sideX + Math.max(labelInk(label), word ? (live ? 12 : 0) + textInk(word, 12, 500) : 0)
   const width = Math.ceil(inkEnd) + 1
   const height = 44
-  const numeralFill = live && tone !== 'warm' ? TONE_VAR[tone] : live ? 'var(--fg)' : 'var(--muted)'
+  const numeralFill = live && tone !== 'warm' ? TONE_VAR[tone] : live ? 'var(--fg)' : hasCache ? 'var(--danger)' : 'var(--muted)'
   const frac = live ? Math.min(1, Math.max(0, v.leftMs / v.ttl.ms)) : 0
   const track = live
     ? `<rect x="1" y="${GRID.track}" width="${bigW - 2}" height="3" rx="1.5" fill="var(--faint)"/>` +
@@ -358,7 +358,8 @@ function chip(el: Desktop, v: View, a: Actions, rest: JSX.Element) {
   const hasCache = v.cache.startedAt > 0
   const live = hasCache && !v.isExpired
   const time = !hasCache ? 'no cache yet' : live ? fmtClock(v.leftMs, v.ttl.ms) : 'expired'
-  const color = live ? TONE_VAR[stateTone(v)] : 'var(--muted)'
+  // Expired is red, as in the terminal: the next message re-writes the whole context
+  const color = live ? TONE_VAR[stateTone(v)] : hasCache ? 'var(--danger)' : 'var(--muted)'
   const warm = v.settings.keepWarm
   // "warm" green while keep warm is on, orange once it has paused for idleness, red while off
   const warmColor = !warm ? OFF : v.paused !== '' ? PAUSED : ON
@@ -378,7 +379,7 @@ function chip(el: Desktop, v: View, a: Actions, rest: JSX.Element) {
     <Box flexDirection="column">
       <Box key="chip" flexDirection="row" alignItems="center" columnGap={1}>
         <Svg key="chip-dot" source={svg(CHIP_DOT, CHIP_DOT, dot)} alt={live ? `${stateWord(v)}, ${time} left` : time} width={CHIP_DOT} height={CHIP_DOT} />
-        <Text key="chip-time" color="inactive" tabular>
+        <Text key="chip-time" color={hasCache && !live ? OFF : 'inactive'} tabular>
           {time}
         </Text>
         <Text key="chip-sep" color="inactive">

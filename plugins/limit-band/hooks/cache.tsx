@@ -197,6 +197,12 @@ async function tick($: EngineInterface, cfg: Cfg) {
 
   const settings = await read($, settingsAtom)
   const lead = leadMs(settings.lead, ttl)
+  // Paused once this entry's renewal would fall past the idle cap: from right after the last ping
+  // keep warm will send, not only when the skipped one comes due.
+  const cap = idleCapMs(settings.idleCap)
+  const isPastCap = settings.keepWarm && cap !== null && cache.startedAt + ttl - lead - (await read($, activityAtom)) > cap
+  const paused = isPastCap ? settings.idleCap : ''
+  if ((await read($, pausedAtom)) !== paused) await update($, pausedAtom, () => paused)
   if (left > lead) return
   if (!settings.keepWarm) {
     if (rt.warnedFor !== cache.startedAt) {
@@ -205,12 +211,7 @@ async function tick($: EngineInterface, cfg: Cfg) {
     }
     return
   }
-  if (rt.isTurnRunning || rt.isPinging || rt.skippedFor === cache.startedAt) return
-  const cap = idleCapMs(settings.idleCap)
-  if (cap !== null && now - (await read($, activityAtom)) > cap) {
-    if ((await read($, pausedAtom)) !== settings.idleCap) await update($, pausedAtom, () => settings.idleCap)
-    return
-  }
+  if (rt.isTurnRunning || rt.isPinging || rt.skippedFor === cache.startedAt || isPastCap) return
   const result = await ping($, cfg)
   if (!result.ok) {
     rt.skippedFor = cache.startedAt
@@ -400,8 +401,10 @@ async function seedSettings($: EngineInterface, cfg: Cfg) {
   await update($, expandedAtom, () => expanded === true)
   const hidden = await $.store.get('hidden')
   await update($, hiddenAtom, () => hidden === true)
+  // A reload of the module runs this again with the session's state kept: the last activity stays, so
+  // a reload does not restart the idle cap. A new, cleared or resumed session starts it from now.
   const now = await $.clock.now()
-  await update($, activityAtom, () => now)
+  await update($, activityAtom, at => at || now)
 }
 
 // A new conversation has no cache of its own yet. The keep-warm settings stay.

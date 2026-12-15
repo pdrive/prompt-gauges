@@ -1,6 +1,6 @@
 {
   "name": "limit-band",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "description": "The prompt cache's countdown and hit rate above the prompt (Cache Maxxer's band, with keep warm), and beside it a thin line for the 5-hour usage limit, colored by pace, with its time to reset and the 7-day limit",
   "types": "./types/index.d.ts",
   "author": {

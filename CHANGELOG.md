@@ -29,6 +29,13 @@ Newest first. `claude plugin list` shows the version you have; `claude plugin up
 
 ## limit-band
 
+### 0.11.2
+- Keep warm shows paused right after its last renewal, not an expiry later, on both surfaces.
+- `/reload-plugins` no longer restarts keep warm's idle clock.
+- Terminal: the Warm button's value is green while it will renew, orange paused, red off, like the desktop's `warm`.
+- Terminal: `expiring soon` shortens to `expiring` where that keeps the closed band on one row.
+- `expired` is red, not gray, on both surfaces: the next message re-writes the whole context.
+
 ### 0.11.1
 - Terminal: paused for idleness, the closed band's button reads `Warm: paused`, unhighlighted, instead of a row of its own.
 - `/limit-band` in a `-p` run says "Prompt cache:", not "Cache Maxxer:".

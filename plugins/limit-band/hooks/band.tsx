@@ -66,7 +66,8 @@ function mergeRuns(runs: readonly Run[]): Run[] {
 
 // ---- The controls ----
 
-export type ButtonSpec = { key: string; label: string; isPrimary: boolean; isDim?: boolean; hotkey?: string; press: () => void }
+// `tinted`: a part of the label drawn in a tone of its own.
+export type ButtonSpec = { key: string; label: string; isPrimary: boolean; isDim?: boolean; tinted?: { text: string; tone: Tone }; hotkey?: string; press: () => void }
 
 // The buttons on the first line: keep warm, the action the state calls for, and the one that opens
 // or closes the detail. Each has a key that presses it while the band has the focus.
@@ -74,12 +75,20 @@ export function mainButtons(v: View, a: Actions): ButtonSpec[] {
   const hasCache = v.cache.startedAt > 0
   const on = v.settings.keepWarm
   // Closed, the terminal's band has one Warm button for keep warm and its idle cap: it opens their list.
-  // Paused for idleness it renews nothing, so it reads like off, the word saying why.
+  // Its value is colored as the Desktop's chip colors "warm": green while it will renew, orange once
+  // paused past the idle cap, red while off.
   const isPaused = on && v.paused !== ''
   const state = !on ? 'off' : isPaused ? 'paused' : capWord(v.settings.idleCap)
   const keep: ButtonSpec = v.expanded
     ? { key: 'keep', label: `Warm: ${on ? 'on' : 'off'}`, isPrimary: on, hotkey: 'k', press: a.toggleKeepWarm }
-    : { key: 'keep', label: `Warm: ${state} ${v.picker === 'cap' ? '▾' : '▴'}`, isPrimary: on && !isPaused, hotkey: 'k', press: () => a.togglePicker('cap') }
+    : {
+        key: 'keep',
+        label: `Warm: ${state} ${v.picker === 'cap' ? '▾' : '▴'}`,
+        isPrimary: false,
+        tinted: { text: state, tone: !on ? 'danger' : isPaused ? 'warn' : 'warm' },
+        hotkey: 'k',
+        press: () => a.togglePicker('cap'),
+      }
   const specs: ButtonSpec[] = [keep]
   // A ping takes a few seconds to come back; meanwhile the button says it is on its way.
   // Collapsed, the terminal's band keeps to the countdown and keep warm; Warm now waits in the detail.
@@ -113,7 +122,8 @@ function statusItems(v: View): Item[] {
     const tokens = v.cache.ctx > 0 ? fmtTokens(v.cache.ctx) : 'everything'
     const what = v.cache.ctx > 0 ? `${tokens} tokens` : 'the whole context'
     return [
-      { key: 'state', runs: [muted('○ '), { text: 'expired', tone: 'muted', bold: true }] },
+      // Red: the next message pays to write the whole context again
+      { key: 'state', runs: [{ text: '○ ', tone: 'danger' }, { text: 'expired', tone: 'danger', bold: true }] },
       {
         key: 'rewrite',
         runs: [muted(`next message re-writes ${what}${price}`)],
@@ -129,7 +139,11 @@ function statusItems(v: View): Item[] {
     return [{ text: ' '.repeat(filled), tone, fill: true }, { text: ' '.repeat(cells - filled), tone: 'muted', fill: true }]
   }
   items.push({ key: 'track', runs: bar(TRACK), alts: [bar(SHORT_TRACK)], isShrunkLast: true })
-  if (tone !== 'warm') items.push({ key: 'word', runs: [{ text: stateWord(v).toLowerCase(), tone }] })
+  // "expiring soon", or "expiring" where that keeps the first line one row; the color says the rest.
+  if (tone !== 'warm') {
+    const word = stateWord(v).toLowerCase()
+    items.push({ key: 'word', runs: [{ text: word, tone }], alts: [[{ text: word.split(' ')[0]!, tone }]] })
+  }
   // The cache's length and the hit rates show in the detail; collapsed, the line is the countdown.
   if (!v.expanded) return items
   const isHour = v.ttl.ms >= 600_000
@@ -211,7 +225,8 @@ type Surface = { buttonWidth: (label: string) => number }
 type Common = ElementTable<'terminal'>
 
 function buttonEl(el: Common, b: ButtonSpec) {
-  const { Button } = el
+  const { Button, Text } = el
+  const at = b.tinted ? b.label.indexOf(b.tinted.text) : -1
   return (
     <Button
       key={b.key}
@@ -220,7 +235,17 @@ function buttonEl(el: Common, b: ButtonSpec) {
       {...(b.hotkey ? { hotkey: b.hotkey } : {})}
       {...(b.isPrimary ? { variant: 'primary' as const } : {})}
       {...(b.isDim ? { dimColor: true } : {})}
-    />
+    >
+      {b.tinted && at >= 0
+        ? [
+            b.label.slice(0, at),
+            <Text key="tint" {...colorProps(b.tinted.tone)}>
+              {b.tinted.text}
+            </Text>,
+            b.label.slice(at + b.tinted.text.length),
+          ]
+        : undefined}
+    </Button>
   )
 }
 

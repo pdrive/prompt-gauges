@@ -71,7 +71,7 @@ Settings, with `/config` (defaults shown). Thresholds are whole numbers from 0 t
 /config context-label.text_end=output style|window size|nothing
 ```
 
-## limit-band · v0.11.1
+## limit-band · v0.11.2
 
 One row above the prompt: the prompt cache on the left, the usage limits on the right.
 
@@ -83,9 +83,9 @@ One row above the prompt: the prompt cache on the left, the usage limits on the 
 
 Claude Code caches the conversation for 5 minutes or an hour; a message after it lapses re-writes the whole context at full price. The band shows:
 
-- **the countdown** to the cache's expiry, its dot green while warm, orange in the last sixth, red in the last thirtieth, then `expired`;
+- **the countdown** to the cache's expiry, its dot green while warm, orange in the last sixth, red in the last thirtieth, then a red `expired` with what the next message re-writes;
 - **keep warm**: a one-word request shortly before expiry (`lead`) keeps the cache alive, until you have been idle for `idle_cap`. On the desktop, `0` turns it off and `3`/`8` turn it on with that idle cap; `warm` is green while on, orange once paused for idleness, red while off;
-- **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal the closed band is one line: the countdown, **Warm: 3h ▴** (`off`, or `paused` once you have been idle past the cap), which lists off and each idle cap, and **More ▴**, which opens the rest, with **Warm now**. In a terminal too narrow for both, the limits sit under it:
+- **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal the closed band is one line: the countdown, **Warm: 3h ▴**, its value green while it will renew, orange `paused` once the next renewal would fall past the idle cap, red `off`, which lists off and each idle cap, and **More ▴**, which opens the rest, with **Warm now**. In a terminal too narrow for both, the limits sit under it:
 
 ![limit-band in a narrow terminal: the cache countdown, Warm: 3h and More in a frame, the limits under it](docs/screenshot-terminal.png)
 
@@ -122,6 +122,8 @@ With `/config` (defaults shown). Percents are whole numbers, 0 is off; the level
 /config limit-band.idle_cap=3h       # keep warm stops after this long idle: 1h to 8h, or none
 /config limit-band.live_prices=on    # read model prices from Anthropic's pricing page once a day
 ```
+
+On Windows the daily price read does not run yet, so the dollar figures use the prices limit-band shipped with.
 
 `usage_file` lets another program show the limits (a widget, a stream deck): each new reading is written as `{"updated_at": 1767225600, "five_hour": {"percent": 42, "resets_at": 1767231000}, "seven_day": {...}}`, in unix seconds; `resets_at` in the past means that window has reset. On Windows with the desktop app, pick a path outside `AppData` (e.g. under `%USERPROFILE%\.cache`): the app is an MSIX package, so a file it writes under `AppData` lands in its private folder.
 
