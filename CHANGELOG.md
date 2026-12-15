@@ -29,6 +29,12 @@ Newest first. `claude plugin list` shows the version you have; `claude plugin up
 
 ## limit-band
 
+### 0.10.0
+- The prompt cache band is built in ([Cache Maxxer](https://github.com/vayaan-labs/cache-maxxer) 1.0.0, MIT): countdown, hit rates, keep warm, `/cache-maxxer`, and its settings `ttl`, `lead`, `idle_cap`, `live_prices`. Disable `cache-maxxer@vayaan-labs` if installed, or it shows twice.
+- Desktop: collapsed to one row, `● 59:58 · warm 0 3 8 · ☰`; ☰ opens the detail with the 7-day limit as a chart and forecast.
+- The 7-day percent is colored by how full it is, like the 5-hour one.
+- Desktop: the limits stay level with the cache row, and the band no longer has an empty row under it since the app's latest update.
+
 ### 0.9.0
 - `usage_file` (off by default): each new reading of the 5-hour and 7-day limits is also written to that file as JSON, for a widget or stream deck.
 
