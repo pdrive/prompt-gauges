@@ -145,15 +145,15 @@ claude plugin install limit-band@prompt-gauges
 
 Check a change with `claude plugin validate .` and `claude plugin test plugins/<mod>`.
 
-Limits of the desktop app worth knowing:
+Limits of the desktop app worth knowing. Those marked *unconfirmed* were seen in an earlier version of the app and not rechecked since Claude Code 2.1.321:
 
-- **The prompt footer (context-label)** draws text only: an `Svg` is dropped, a `Button` loses its colors, sibling `Text`s are spaced apart (nest them in one `Text`), and the slot is cut at about 21 characters, bar included.
-- **The band above the prompt (limit-band)** is one row with little room: anything added can push it onto two lines. The app's own node for the band (`next(e)` with no survey) takes a row of empty height, so limit-band leaves it out.
-- **A native `Select` closes on every redraw**, and the countdown redraws each second: hence steppers.
+- **The prompt footer (context-label)** draws text only: an `Svg` is dropped, a `Button` loses its colors, sibling `Text`s are spaced apart (nest them in one `Text`), and the slot is cut at about 21 characters, bar included. *Unconfirmed.*
+- **The band above the prompt (limit-band)**, collapsed, is one row with little room: anything added can push it onto two. The app's own node for the band (`next(e)` with no survey) takes a row of empty height, so limit-band leaves it out.
+- **A native `Select` closes on every redraw**, and the countdown redraws each second: hence steppers. *Unconfirmed.*
 - **A `Text` takes no flex props**; wrap it in a `Box`.
 - **Hotkeys work only once the band has focus** (a click, or ctrl+x tab), so the desktop band shows none.
-- **No `isInteractive` on an `Svg`**: the frame a `<title>` tooltip needs reloads on every redraw, so it flashes each tick.
-- **A number that ticks** wants `tabular` on its `Text`, so it doesn't change width.
+- **No `isInteractive` on an `Svg`**: it draws the SVG in a frame, which reloads on every redraw, so it flashes each tick. *Unconfirmed.*
+- **A number that ticks** wants `tabular` on its `Text` (the desktop; the terminal's digits are one cell each already).
 
 ## License
 
