@@ -3,19 +3,25 @@ import type { ElementTable, PluginOptions, Register, RenderNode, SessionRateLimi
 
 import type { Limits, Pace, PaceConfig, Window } from '../types'
 
+import { terminalBand } from './band'
+import { bandActions, readCfg, registerCache, startCache, viewOf } from './cache'
+import { desktopBand } from './desktop'
+import { addReading, EMPTY_WEEK, toWeek, weekChart } from './week'
+
 // A thin line above the prompt for the 5-hour usage window, with its percent and time to reset, and
 // the 7-day window beside it. The bar is colored by pace, not by how full it is: where the window
 // would end at the rate used so far (used % over the share of the window gone). Green on pace, orange
 // when it would run out before the reset or once 60% is used, red well past that or once 90% is used
 // (each a setting); `↑117%` says where it is heading, and a tick on the bar stands where the window's clock is.
 // The percents come from the last API response; the countdowns tick here. It sits on the same row
-// as whatever band is drawn beneath it (Cache Maxxer's): that band takes the room left, this sits at the right end.
+// as the cache band (Cache Maxxer's, in cache.tsx): that band takes the room left, this sits at the right end.
 
 const limitsAtom = atom({ plugin: 'limit-band', key: 'limits' } as const, { fiveHour: null, sevenDay: null })
 const tickAtom = atom({ plugin: 'limit-band', key: 'tick' } as const, 0)
-// Cache Maxxer's own values, read to know whether its band is open with its detail
-const cmHidden = atom({ plugin: 'cache-maxxer', key: 'hidden' } as const, false)
-const cmExpanded = atom({ plugin: 'cache-maxxer', key: 'expanded' } as const, false)
+const weekAtom = atom({ plugin: 'limit-band', key: 'week' } as const, EMPTY_WEEK)
+// The cache band's, read to know whether it is open with its detail (cache.tsx writes them)
+const cacheHidden = atom({ plugin: 'limit-band', key: 'cacheHidden' } as const, false)
+const cacheExpanded = atom({ plugin: 'limit-band', key: 'cacheExpanded' } as const, false)
 
 const TICK_MS = 30_000
 const BAR_CELLS = 20
@@ -61,7 +67,7 @@ function setsTabular(node: unknown): boolean {
   return Array.isArray(el.children) && el.children.some(setsTabular)
 }
 
-// The band drawn beneath this one (Cache Maxxer's) with fixed-width digits on every Text, so its
+// The cache band with fixed-width digits on every Text, so its
 // ticking seconds stop nudging the row; a copy, nothing else in it changed. Once that band sets
 // `tabular` itself anywhere, it is handed on as drawn: its own choice wins and this steps aside.
 export function withTabularDigits(node: RenderNode | null | undefined): RenderNode | null | undefined {
@@ -76,6 +82,10 @@ function addTabular(node: RenderNode | null | undefined): RenderNode | null | un
   const props = el.type === 'Text' ? { ...(el.props ?? {}), tabular: true } : el.props
   return { ...el, ...(props ? { props } : {}), ...(children !== undefined ? { children } : {}) } as RenderNode
 }
+
+// The engine's own drawing with nothing of a plugin's around it: `{ type: 'engine', ref }`.
+export const isBareEngine = (node: RenderNode | null | undefined) =>
+  node !== null && typeof node === 'object' && (node as El).type === 'engine'
 
 const toWindow = (l: SessionRateLimit | undefined): Window | null => {
   if (!l) return null
@@ -163,8 +173,8 @@ export function fillOf(percent: number, cfg: PaceConfig = DEFAULT_PACE): Pace {
   return 'ok'
 }
 
-// The band's text as runs, each with its color or none (dim): the 5-hour percent by how full it is,
-// each hint's `↑` alone by its window's pace (its number dim), the times and the 7-day percent dim.
+// The band's text as runs, each with its color or none (dim): each window's percent by how full it is,
+// each hint's `↑` alone by its window's pace (its number dim), the times dim.
 // "67% 2h21m ↑126% · 7d 33% 4d17h ↑102%": no parentheses or inner spaces, since the row beside Cache Maxxer has little spare width.
 export function textRuns(five: Window, seven: Window | null, now: number, cfg: PaceConfig = DEFAULT_PACE): { text: string; color?: string }[] {
   const left = (w: Window) => {
@@ -181,7 +191,8 @@ export function textRuns(five: Window, seven: Window | null, now: number, cfg: P
   const fiveHint = paceHint(five, FIVE_HOURS, now, cfg)
   if (fiveHint) hint(fiveHint, hintPaceOf(five, FIVE_HOURS, now, cfg) ?? 'ahead')
   if (seven) {
-    runs.push({ text: ` · 7d ${fmtPct(shownPercent(seven, now))}${left(seven)}` })
+    const sevenPct = shownPercent(seven, now)
+    runs.push({ text: ' · 7d ' }, { text: fmtPct(sevenPct), color: PACE_COLORS[fillOf(sevenPct, cfg)] }, { text: left(seven) })
     const sevenHint = paceHint(seven, SEVEN_DAYS, now, cfg)
     if (sevenHint) hint(sevenHint, hintPaceOf(seven, SEVEN_DAYS, now, cfg) ?? 'ahead')
   }
@@ -260,6 +271,8 @@ export function usageFileText(limits: Limits, previous: string | null, now: numb
 }
 
 export const register: Register = (on, options) => {
+  registerCache(on, options)
+  const cacheCfg = readCfg(options)
   const paceCfg = toPaceConfig(options)
   const usageFile = typeof options.usage_file === 'string' ? options.usage_file.trim() : ''
   let timer: { cancel: () => void } | null = null
@@ -275,13 +288,35 @@ export const register: Register = (on, options) => {
     }
   }
 
+  // Adds a 7-day reading to the chart's history, kept in the store so every session adds to one week;
+  // read back first, so readings another session added meanwhile stay.
+  const recordWeek = async (store: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> }, limits: Limits, now: number) => {
+    try {
+      const stored = toWeek(await store.get('week'))
+      const next = addReading(stored, limits.sevenDay, now)
+      if (next !== stored) await store.set('week', next)
+      return next
+    } catch {
+      return null
+    }
+  }
+
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    await startCache($, cacheCfg)
+    try {
+      const saved = toWeek(await $.store.get('week'))
+      await update($, weekAtom, () => saved)
+    } catch {
+      // The chart starts from this session's readings
+    }
     try {
       const usage = await $.session.usage()
       const limits = toLimits(usage.rateLimits)
       await update($, limitsAtom, () => limits)
       await mirror({ read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t) }, limits, await $.clock.now())
+      const week = await recordWeek({ get: k => $.store.get(k), set: (k, v) => $.store.set(k, v) }, limits, await $.clock.now())
+      if (week) await update($, weekAtom, () => week)
     } catch {
       // No reading yet: the band waits for the first response
     }
@@ -298,17 +333,54 @@ export const register: Register = (on, options) => {
       const limits = toLimits(e.rateLimits)
       await update($, limitsAtom, () => limits)
       await mirror({ read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t) }, limits, await $.clock.now())
+      const week = await recordWeek({ get: k => $.store.get(k), set: (k, v) => $.store.set(k, v) }, limits, await $.clock.now())
+      if (week) await update($, weekAtom, () => week)
     }
     return next(e)
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    // On the desktop the engine's own node, bare (no survey, no other mod's tree), still takes a row of
+    // empty height, so it is left out wherever this draws; anything a mod after this one draws stays.
+    const keep = (node: RenderNode | null | undefined) => (e.surface === 'desktop' && isBareEngine(node) ? null : node)
+
+    // The cache band, and what mods after this one draw under it: inside the band, or with `split` handed
+    // back apart, so the Desktop's limits share a row with the band alone (in the band's column they sink
+    // to its bottom). `band` is null where the cache band draws nothing.
+    const cacheBand = async (split = false): Promise<{ band: RenderNode | null | undefined; under: RenderNode | null | undefined }> => {
+      const v = await viewOf($, cacheCfg)
+      // Before the first request the terminal's band draws only once asked for, to say there is no cache
+      // yet; the Desktop's collapsed row always draws, so keep warm can be set before then.
+      const isEmpty = v.cache.startedAt === 0 && !v.expanded && e.surface !== 'desktop'
+      const drawn = await next(e)
+      if (e.props.hasSurvey || e.props.view.agentId || isEmpty) return { band: null, under: drawn }
+      const inside = split ? null : keep(drawn)
+      const under = split ? drawn : null
+      const actions = bandActions($, cacheCfg)
+      const el = $.ui.resolve(e)
+      if (e.surface === 'desktop') {
+        const desk = el as ElementTable<'desktop'>
+        // The open band has the 7-day chart on its right, drawn by the minute: it changes once a minute,
+        // not with the countdown's every second.
+        const minute = Math.floor((await $.clock.now()) / 60_000) * 60_000
+        const chart = v.expanded && !v.hidden ? weekChart(await read($, weekAtom), (await read($, limitsAtom)).sevenDay, minute) : null
+        const side = chart ? <desk.Svg key="week" source={chart.source} alt={chart.alt} width={chart.width} /> : null
+        return { band: desktopBand(desk, v, actions, inside, side), under }
+      }
+      return { band: terminalBand(el as ElementTable<'terminal'>, v, e.props.bodyColumns, actions, inside), under }
+    }
+
     await read($, tickAtom)
     const limits = await read($, limitsAtom)
     const five = limits.fiveHour
-    if (e.props.hasSurvey || five === null) return next(e)
+    if (e.props.hasSurvey || five === null) {
+      const { band, under } = await cacheBand()
+      return band ?? under
+    }
 
-    const rest = withTabularDigits(await next(e))
+    const isDesktop = e.surface === 'desktop'
+    const { band, under } = await cacheBand(isDesktop)
+    const rest = withTabularDigits(isDesktop ? band : (band ?? under))
     const now = await $.clock.now()
     const pct = shownPercent(five, now)
     const pace = paceOf(five, FIVE_HOURS, now, paceCfg)
@@ -317,30 +389,35 @@ export const register: Register = (on, options) => {
     const runs = textRuns(five, seven, now, paceCfg)
     const title = barTitle(five, now, paceCfg)
     // Beside Cache Maxxer's band on one row, except when its detail is open: then under it, full width.
-    const isUnder = !(await read($, cmHidden)) && (await read($, cmExpanded))
+    const isUnder = !(await read($, cacheHidden)) && (await read($, cacheExpanded))
     const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', columnGap: 2 } as const
     const column = { flexDirection: 'column', rowGap: 1 } as const
     const outer = isUnder ? column : row
 
-    if (e.surface === 'desktop') {
+    if (isDesktop) {
       const { Box, Svg, Text } = $.ui.resolve(e) as ElementTable<'desktop'>
+      // Beside the chip, the limits sit level with its row
+      const desktopOuter = isUnder ? column : { ...row, alignItems: 'center' as const }
       return (
-        <Box {...outer}>
-          {rest}
-          <Box key="limit-band" flexDirection="row" alignItems="center" columnGap={1} paddingX={1} flexShrink={0}>
-            <Text key="name" dimColor>5h</Text>
-            <Svg
-              key="bar"
-              source={barSvg(pct, pace, elapsed, isUnder ? BAR_PX * 2 : BAR_PX)}
-              alt={title}
-              width={isUnder ? BAR_PX * 2 : BAR_PX}
-              height={8}
-            />
-            {/* One Text with the runs nested: as sibling Texts the desktop spaces them apart */}
-            <Text key="text" dimColor tabular>
-              {runs.map((r, i) => (r.color ? <Text key={`t${i}`} color={r.color}>{r.text}</Text> : r.text))}
-            </Text>
+        <Box flexDirection="column">
+          <Box key="row" {...desktopOuter}>
+            {rest}
+            <Box key="limit-band" flexDirection="row" alignItems="center" columnGap={1} paddingX={1} flexShrink={0}>
+              <Text key="name" dimColor>5h</Text>
+              <Svg
+                key="bar"
+                source={barSvg(pct, pace, elapsed, isUnder ? BAR_PX * 2 : BAR_PX)}
+                alt={title}
+                width={isUnder ? BAR_PX * 2 : BAR_PX}
+                height={8}
+              />
+              {/* One Text with the runs nested: as sibling Texts the desktop spaces them apart */}
+              <Text key="text" dimColor tabular>
+                {runs.map((r, i) => (r.color ? <Text key={`t${i}`} color={r.color}>{r.text}</Text> : r.text))}
+              </Text>
+            </Box>
           </Box>
+          {keep(under)}
         </Box>
       )
     }

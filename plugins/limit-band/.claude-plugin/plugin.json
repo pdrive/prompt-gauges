@@ -1,7 +1,7 @@
 {
   "name": "limit-band",
   "version": "0.9.0",
-  "description": "A thin line above the prompt for the 5-hour usage limit, colored by pace (where it would end at the current rate), with its time to reset, a tick at the window's clock and the 7-day limit beside it",
+  "description": "The prompt cache's countdown and hit rate above the prompt (Cache Maxxer's band, with keep warm), and beside it a thin line for the 5-hour usage limit, colored by pace, with its time to reset and the 7-day limit",
   "types": "./types/index.d.ts",
   "author": {
     "name": "pdrive"
@@ -59,6 +59,57 @@
       "title": "Write the limits to a file",
       "description": "An absolute path: each new reading of the 5-hour and 7-day limits is written there as JSON (percent, reset in unix seconds), for a widget or stream deck to read. Empty (the default) is off.",
       "default": ""
+    },
+    "ttl": {
+      "type": "string",
+      "title": "Cache length",
+      "description": "How long the prompt cache lives. Auto reads it from your session; or fix it at 1h or 5m.",
+      "options": [
+        "auto",
+        "1h",
+        "5m"
+      ],
+      "default": "auto"
+    },
+    "lead": {
+      "type": "string",
+      "title": "Keep warm lead time",
+      "description": "How long before the cache expires the warning shows and keep warm sends its ping. Auto is 4 minutes for a 1h cache and 40 seconds for 5m.",
+      "options": [
+        "auto",
+        "1m",
+        "2m",
+        "4m",
+        "8m"
+      ],
+      "default": "auto"
+    },
+    "idle_cap": {
+      "type": "string",
+      "title": "Stop keeping warm after idle for",
+      "description": "Keep warm stops pinging once you have not sent anything for this long, so a forgotten session does not keep spending. A choice made in the band replaces this one and is kept for later sessions.",
+      "options": [
+        "1h",
+        "2h",
+        "3h",
+        "4h",
+        "5h",
+        "6h",
+        "7h",
+        "8h",
+        "none"
+      ],
+      "default": "3h"
+    },
+    "live_prices": {
+      "type": "string",
+      "title": "Read current prices from Anthropic",
+      "description": "On, it reads the model price table from Anthropic's pricing page once a day, so new models and price changes show without an update. Off, it uses the prices it shipped with.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
     }
   }
 }

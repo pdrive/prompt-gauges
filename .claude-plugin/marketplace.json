@@ -15,7 +15,7 @@
     {
       "name": "limit-band",
       "source": "./plugins/limit-band",
-      "description": "A thin line above the prompt for the 5-hour usage limit, colored by pace (where it would end at the current rate), with its time to reset, a tick at the window's clock and the 7-day limit beside it"
+      "description": "The prompt cache's countdown and hit rate above the prompt (Cache Maxxer's band, with keep warm), and beside it a thin line for the 5-hour usage limit, colored by pace, with its time to reset and the 7-day limit"
     }
   ]
 }

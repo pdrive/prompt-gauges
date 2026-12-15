@@ -9,3 +9,6 @@ docs/next-session.md
 # Local agent instructions: kept out of the public repo (the rules for contributors are in the README)
 AGENTS.md
 CLAUDE.md
+
+# Local only: the original Cache Maxxer 1.0.0 (vayaan-labs/cache-maxxer, MIT), kept to compare against the merged copy in limit-band
+archive/

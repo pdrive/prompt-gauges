@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { withTabularDigits, barCells, barSvg, barTitle, elapsedOf, fillOf, hintPaceOf, label, PACE_COLORS, paceHint, paceOf, projectedOf, textRuns, toLimits, toPaceConfig, untilReset, usageFileText } from '../hooks/register'
+import { addReading, EMPTY_WEEK, toWeek, weekChart } from '../hooks/week'
+import { withTabularDigits, isBareEngine, barCells, barSvg, barTitle, elapsedOf, fillOf, hintPaceOf, label, PACE_COLORS, paceHint, paceOf, projectedOf, textRuns, toLimits, toPaceConfig, untilReset, usageFileText } from '../hooks/register'
 
 const NOW = Date.parse('2026-10-14T20:00:00Z')
 
@@ -32,7 +33,7 @@ test('pace: projected use over the share of the window gone', async () => {
   expect(elapsedOf({ percent: 10, resetsAt: null }, 5 * H, NOW)).toBe(null)
 })
 
-test('the text colors the 5-hour percent by fill and each hint arrow by pace, the rest dim', async () => {
+test('the text colors each percent by fill and each hint arrow by pace, the rest dim', async () => {
   const D = 24 * 60
   const runs = textRuns(at(67, 141), at(33, 4 * D + 17 * 60), NOW)
   expect(runs.map(r => r.text).join('')).toBe('67% 2h21m ↑126% · 7d 33% 4d17h ↑101%')
@@ -42,7 +43,9 @@ test('the text colors the 5-hour percent by fill and each hint arrow by pace, th
     { text: ' ' },
     { text: '↑', color: PACE_COLORS.ahead },
     { text: '126%' },
-    { text: ' · 7d 33% 4d17h' },
+    { text: ' · 7d ' },
+    { text: '33%', color: PACE_COLORS.ok },
+    { text: ' 4d17h' },
     { text: ' ' },
     { text: '↑', color: PACE_COLORS.ahead },
     { text: '101%' },
@@ -167,10 +170,17 @@ test('the band draws on terminal and desktop once a reading arrives', async ($, 
       plugin: 'limit-band',
       surface,
       component: 'AbovePrompt',
-      props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 100 } as never,
+      props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 100, view: {} } as never,
     })
     expect(await ui.find({ key: 'limit-band' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /42% 1h30m · 7d 18% 2d2h/ })).toBeDefined()
+    if (surface === 'desktop') {
+      // The engine's band sits under the row, not in the chip's column, so the limits stay level with the chip
+      const row = await ui.find({ key: 'row' })
+      expect(row).toBeDefined()
+      expect(JSON.stringify(row)).not.toContain('"engine"')
+      expect(await ui.find({ key: 'engine' })).toBeDefined()
+    }
     await ui.unmount()
   }
 })
@@ -190,4 +200,67 @@ test('usage_file: percent and reset in unix seconds; a dropped window keeps the 
   expect(later.updated_at).toBe(S(NOW + H))
   // Nothing readable before: nulls, no throw
   expect(JSON.parse(usageFileText({ fiveHour: null, sevenDay: null }, 'not json', NOW))).toEqual({ updated_at: S(NOW), five_hour: null, seven_day: null })
+})
+
+test('the 7-day history adds a reading when it moves or half an hour on, and starts over with a new window', async () => {
+  const w = (percent: number, resetsAt = NOW + 3 * 24 * H) => ({ percent, resetsAt })
+  let hist = addReading(EMPTY_WEEK, w(10), NOW)
+  expect(hist.points).toEqual([[NOW, 10]])
+  // The same percent soon after: nothing new, the same object back
+  expect(addReading(hist, w(10), NOW + 60_000)).toBe(hist)
+  hist = addReading(hist, w(11), NOW + 60_000)
+  hist = addReading(hist, w(11), NOW + 40 * 60_000)
+  expect(hist.points.map(p => p[1])).toEqual([10, 11, 11])
+  // A reset a few seconds off is the same window; a week later is a new one
+  expect(addReading(hist, w(12, NOW + 3 * 24 * H + 5000), NOW + H).points).toHaveLength(4)
+  expect(addReading(hist, w(1, NOW + 10 * 24 * H), NOW + 4 * 24 * H).points).toEqual([[NOW + 4 * 24 * H, 1]])
+  // No window, or no reset time: unchanged
+  expect(addReading(hist, null, NOW)).toBe(hist)
+  expect(addReading(hist, { percent: 5, resetsAt: null }, NOW)).toBe(hist)
+  // What the store held, if it is not a history, is the empty one
+  expect(toWeek({ resetsAt: 'x' })).toEqual(EMPTY_WEEK)
+  expect(toWeek(hist)).toBe(hist)
+})
+
+test('the 7-day chart: used so far, and from half a day in a forecast to the reset', async () => {
+  // 14% used 4.5 days in: 3.1% a day, heading for 22%
+  const w = { percent: 14, resetsAt: NOW + 2.5 * 24 * H }
+  const chart = weekChart(EMPTY_WEEK, w, NOW)!
+  expect(chart.alt).toBe('7-day limit: 14% used. Averaging 3.1% a day · 22% by the reset.')
+  expect(chart.source).toContain('#f2c94c')
+  // Heading past 100%: the forecast is red and the chart reaches above 100%
+  const over = weekChart(EMPTY_WEEK, { percent: 80, resetsAt: NOW + 3 * 24 * H }, NOW)!
+  expect(over.alt).toContain('140% by the reset')
+  expect(over.source).toContain('#e53935')
+  expect(over.source).toContain('>150%<')
+  // Too early in the window for a forecast; no reading, no chart
+  expect(weekChart(EMPTY_WEEK, { percent: 3, resetsAt: NOW + 7 * 24 * H - H }, NOW)!.alt).toBe('7-day limit: 3% used. Too early in the window to forecast.')
+  expect(weekChart(EMPTY_WEEK, null, NOW)).toBe(null)
+})
+
+test('on the desktop the bare engine node is left out', async ($, on) => {
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  // Beneath the band nothing but the engine's own node, as in a session with no survey
+  on('ui.render', () => ({ type: 'engine', ref: 1 }) as never)
+  mock.clock(on, { now: NOW })
+  await $.session.measure({
+    context: { window: 200_000 } as never,
+    rateLimits: [{ kind: 'five_hour', percentUsed: 42, resetsAt: new Date(NOW + 90 * 60_000).toISOString() }],
+    changed: ['rateLimits'],
+  })
+  // With and without a subagent's view, where the cache band steps aside and the limits draw alone
+  for (const view of [{}, { agentId: 'a1' }]) {
+    const ui = await $.ui.mount({
+      plugin: 'limit-band',
+      surface: 'desktop',
+      component: 'AbovePrompt',
+      props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 100, view } as never,
+    })
+    expect(await ui.find({ key: 'limit-band' })).toBeDefined()
+    expect(JSON.stringify(await ui.findAll({ type: 'Box' }))).not.toContain('"engine"')
+    await ui.unmount()
+  }
+  expect(isBareEngine({ type: 'engine', ref: 1 } as never)).toBe(true)
+  expect(isBareEngine({ type: 'Box', props: {} } as never)).toBe(false)
+  expect(isBareEngine(null)).toBe(false)
 })
