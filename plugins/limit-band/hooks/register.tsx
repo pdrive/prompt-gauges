@@ -408,17 +408,17 @@ export const register: Register = (on, options) => {
     const isUnder = isOpen || (!isDesktop && besideColumns < MIN_BAND_COLUMNS)
     const { band, under } = await cacheBand(isDesktop, isDesktop || isUnder ? e.props.bodyColumns : besideColumns)
     const rest = withTabularDigits(isDesktop ? band : (band ?? under))
-    const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', columnGap: 2 } as const
+    // Centred: level with the chip's row on the Desktop, and on the terminal with the middle row of the
+    // cache band's frame, not its bottom border.
+    const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', columnGap: 2 } as const
     const column = { flexDirection: 'column', rowGap: 1 } as const
     const outer = isUnder ? column : row
 
     if (isDesktop) {
       const { Box, Svg, Text } = $.ui.resolve(e) as ElementTable<'desktop'>
-      // Beside the chip, the limits sit level with its row
-      const desktopOuter = isUnder ? column : { ...row, alignItems: 'center' as const }
       return (
         <Box flexDirection="column">
-          <Box key="row" {...desktopOuter}>
+          <Box key="row" {...outer}>
             {rest}
             <Box key="limit-band" flexDirection="row" alignItems="center" columnGap={1} paddingX={1} flexShrink={0}>
               <Text key="name" dimColor>5h</Text>

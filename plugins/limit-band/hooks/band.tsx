@@ -496,7 +496,7 @@ function bandBody(el: Common, v: View, columns: number, a: Actions, s: Surface, 
   )
   const main: JSX.Element[] = beside
     ? [
-        <Box key="top" flexDirection="row" justifyContent="space-between" alignItems="center">
+        <Box key="top" flexDirection="row" justifyContent="space-between" alignItems="center" columnGap={3}>
           {beside.node}
           {buttonRow(buttonCells, 'buttons')}
         </Box>,

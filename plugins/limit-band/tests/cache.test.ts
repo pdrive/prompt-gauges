@@ -1028,6 +1028,8 @@ test('the cache band and the 5-hour limit draw on one row, and the limit moves u
     // On the desktop the row sits in a column, with what draws under the band beneath it
     const root = surface === 'desktop' ? await ui.find({ key: 'row' }) : (await ui.findAll({ type: 'Box' }))[0]
     expect(root!.props.flexDirection).toBe('row')
+    // Level with the band's middle row, not the bottom border of its frame
+    expect(root!.props.alignItems).toBe('center')
     expect(await ui.find({ key: 'limit-band' })).toBeDefined()
     expect(await textsOf(ui)).toContain('42% 1h30m')
     expect(await labelsOf(ui)).toContain(surface === 'desktop' ? '☰' : 'Warm: off ▴')

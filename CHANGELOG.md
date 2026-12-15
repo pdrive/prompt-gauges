@@ -35,6 +35,7 @@ Newest first. `claude plugin list` shows the version you have; `claude plugin up
 - Terminal: the Warm button's value is green while it will renew, orange paused, red off, like the desktop's `warm`.
 - Terminal: `expiring soon` shortens to `expiring` where that keeps the closed band on one row.
 - `expired` is red, not gray, on both surfaces: the next message re-writes the whole context.
+- Terminal: the limits sit level with the cache band's row, not its frame's bottom border, and the countdown's bar keeps its gap from the buttons.
 
 ### 0.11.1
 - Terminal: paused for idleness, the closed band's button reads `Warm: paused`, unhighlighted, instead of a row of its own.
