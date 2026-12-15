@@ -102,8 +102,8 @@ export function pingsItems(v: View): string[] {
 // What /limit-band says where nothing draws (a -p run).
 export function summaryText(v: View): string {
   const keep = `Keep warm is ${v.settings.keepWarm ? 'on' : 'off'}.`
-  if (v.cache.startedAt === 0) return `Cache Maxxer: no cache yet. ${keep}`
+  if (v.cache.startedAt === 0) return `Prompt cache: none yet. ${keep}`
   const state = v.isExpired ? 'expired' : `${stateWord(v).toLowerCase()}, ${fmtClock(v.leftMs, v.ttl.ms)} left`
   const hit = v.totals.requests > 0 ? ` ${fmtPct(sessionHitRate(v))} hit rate over ${v.totals.requests} requests.` : ''
-  return `Cache Maxxer: ${ttlLabel(v)}, ${state}.${hit} ${keep}`
+  return `Prompt cache: ${ttlLabel(v)}, ${state}.${hit} ${keep}`
 }
