@@ -87,6 +87,8 @@ Claude Code caches the conversation for 5 minutes or an hour; a message after it
 - **keep warm**: a one-word request shortly before expiry (`lead`) keeps the cache alive, until you have been idle for `idle_cap`. On the desktop, `0` turns it off and `3`/`8` turn it on with that idle cap; `warm` is green while on, orange once paused for idleness, red while off;
 - **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal, **More ▴** opens it, beside **Warm: on/off** and **Warm now**.
 
+![limit-band's open band in the desktop app: the session's numbers, keep warm's steppers, the countdown and hit rates, and the 7-day chart](docs/screenshot-open.png)
+
 `/cache-maxxer` opens it too: `/cache-maxxer more|less|hide|show|warm|keep on|off`.
 
 ### The usage limits
