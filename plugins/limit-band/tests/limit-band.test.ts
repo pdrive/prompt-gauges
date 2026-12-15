@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { addReading, EMPTY_WEEK, toWeek, weekChart } from '../hooks/week'
-import { withTabularDigits, isBareEngine, barCells, barSvg, barTitle, elapsedOf, fillOf, hintPaceOf, label, PACE_COLORS, paceHint, paceOf, projectedOf, textRuns, toLimits, toPaceConfig, untilReset, usageFileText } from '../hooks/register'
+import { withTabularDigits, isBareEngine, toShow, barCells, barSvg, barTitle, elapsedOf, fillOf, hintPaceOf, label, PACE_COLORS, paceHint, paceOf, projectedOf, textRuns, toLimits, toPaceConfig, untilReset, usageFileText } from '../hooks/register'
 
 const NOW = Date.parse('2026-10-14T20:00:00Z')
 
@@ -264,3 +264,35 @@ test('on the desktop the bare engine node is left out', async ($, on) => {
   expect(isBareEngine({ type: 'Box', props: {} } as never)).toBe(false)
   expect(isBareEngine(null)).toBe(false)
 })
+
+test('show: cache and limits by default, or either alone', () => {
+  expect(toShow(undefined)).toEqual({ cache: true, limits: true })
+  expect(toShow('cache and limits')).toEqual({ cache: true, limits: true })
+  expect(toShow('cache')).toEqual({ cache: true, limits: false })
+  expect(toShow('limits')).toEqual({ cache: false, limits: true })
+})
+
+for (const show of ['cache', 'limits'] as const) {
+  test(`show=${show}: the band draws only that`, { options: { show } }, async ($, on) => {
+    on('session.measure', (_$, e) => ({ changed: e.changed }))
+    on('ui.render', ($e, e) => h($e.ui.resolve(e).Box, { key: 'engine' }) as never)
+    mock.clock(on, { now: NOW })
+    await $.session.measure({
+      context: { window: 200_000 } as never,
+      rateLimits: [{ kind: 'five_hour', percentUsed: 42, resetsAt: new Date(NOW + 90 * 60_000).toISOString() }],
+      changed: ['rateLimits'],
+    })
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount({
+        plugin: 'limit-band',
+        surface,
+        component: 'AbovePrompt',
+        props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 120, view: {} } as never,
+      })
+      expect(Boolean(await ui.find({ key: 'limit-band' })), surface).toBe(show === 'limits')
+      // The Desktop's collapsed cache row always draws, with its ☰
+      if (surface === 'desktop') expect(Boolean(await ui.find({ key: 'open' })), surface).toBe(show === 'cache')
+      await ui.unmount()
+    }
+  })
+}

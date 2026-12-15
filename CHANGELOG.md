@@ -29,6 +29,12 @@ Newest first. `claude plugin list` shows the version you have; `claude plugin up
 
 ## limit-band
 
+### 0.11.0
+- `show`: the cache and the limits, or either alone. Hiding the cache turns keep warm and its notices off.
+- Terminal: the closed band is one line, the countdown, `Warm: 3h ▴` (a list of off and each idle cap) and More; the cache length, hit rates, Warm now and how early it pings are under More.
+- The command is `/limit-band`, not `/cache-maxxer`.
+- Terminal: in a window too narrow for both, the limits sit under the cache band instead of squeezing it.
+
 ### 0.10.0
 - The prompt cache band is built in ([Cache Maxxer](https://github.com/vayaan-labs/cache-maxxer) 1.0.0, MIT): countdown, hit rates, keep warm, `/cache-maxxer`, and its settings `ttl`, `lead`, `idle_cap`, `live_prices`. Disable `cache-maxxer@vayaan-labs` if installed, or it shows twice.
 - Desktop: collapsed to one row, `● 59:58 · warm 0 3 8 · ☰`; ☰ opens the detail with the 7-day limit as a chart and forecast.

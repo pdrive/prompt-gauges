@@ -71,7 +71,7 @@ Settings, with `/config` (defaults shown). Thresholds are whole numbers from 0 t
 /config context-label.text_end=output style|window size|nothing
 ```
 
-## limit-band · v0.10.0
+## limit-band · v0.11.0
 
 One row above the prompt: the prompt cache on the left, the usage limits on the right.
 
@@ -85,11 +85,13 @@ Claude Code caches the conversation for 5 minutes or an hour; a message after it
 
 - **the countdown** to the cache's expiry, its dot green while warm, orange in the last sixth, red in the last thirtieth, then `expired`;
 - **keep warm**: a one-word request shortly before expiry (`lead`) keeps the cache alive, until you have been idle for `idle_cap`. On the desktop, `0` turns it off and `3`/`8` turn it on with that idle cap; `warm` is green while on, orange once paused for idleness, red while off;
-- **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal, **More ▴** opens it, beside **Warm: on/off** and **Warm now**.
+- **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal the closed band is one line: the countdown, **Warm: 3h ▴** (or `off`), which lists off and each idle cap, and **More ▴**, which opens the rest, with **Warm now**. In a terminal too narrow for both, the limits sit under it:
+
+![limit-band in a narrow terminal: the cache countdown, Warm: 3h and More in a frame, the limits under it](docs/screenshot-terminal.png)
 
 ![limit-band's open band in the desktop app: the session's numbers, keep warm's steppers, the countdown and hit rates, and the 7-day chart](docs/screenshot-open.png)
 
-`/cache-maxxer` opens it too: `/cache-maxxer more|less|hide|show|warm|keep on|off`.
+`/limit-band` opens it too: `/limit-band more|less|hide|show|warm|keep on|off`.
 
 ### The usage limits
 
@@ -100,13 +102,14 @@ The 5-hour bar is colored by **pace**, not by how full it is: 49% used is fine e
 - The **tick** on the bar is the window's clock: a fill past it is ahead of pace.
 - No projection in the first tenth of the 5-hour window or the first 12 hours of the 7-day one, when it would be noise.
 
-The percents come from the last API response; the countdowns tick on their own. The limits show only on a subscription with usage limits. While the cache detail is open they move under it.
+The percents come from the last API response; the countdowns tick on their own. The limits show only on a subscription with usage limits. While the cache detail is open, or in a terminal too narrow for both, they sit under it.
 
 ### Settings
 
 With `/config` (defaults shown). Percents are whole numbers, 0 is off; the levels are checked from red down, so they never overlap:
 
 ```
+/config limit-band.show=cache and limits|cache|limits  # hiding the cache turns keep warm off too
 /config limit-band.orange_used=60    # % used, 0 to 100
 /config limit-band.red_used=90       # % used, 0 to 100
 /config limit-band.orange_pace=100   # % projected, 0 to 500

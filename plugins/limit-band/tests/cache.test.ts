@@ -129,10 +129,10 @@ async function boot($: Engine, on: On, transcript: { path: string; tail: string 
 }
 
 // The command, as the person types it.
-const keepWarmOn = ($: Engine) => $.command.run({ command: 'cache-maxxer', args: 'keep on' } as never)
-const keepWarmOff = ($: Engine) => $.command.run({ command: 'cache-maxxer', args: 'keep off' } as never)
-const openDetail = ($: Engine) => $.command.run({ command: 'cache-maxxer', args: '' } as never)
-const closeDetail = ($: Engine) => $.command.run({ command: 'cache-maxxer', args: 'less' } as never)
+const keepWarmOn = ($: Engine) => $.command.run({ command: 'limit-band', args: 'keep on' } as never)
+const keepWarmOff = ($: Engine) => $.command.run({ command: 'limit-band', args: 'keep off' } as never)
+const openDetail = ($: Engine) => $.command.run({ command: 'limit-band', args: '' } as never)
+const closeDetail = ($: Engine) => $.command.run({ command: 'limit-band', args: 'less' } as never)
 
 const BAND = (columns: number) =>
   ({ hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: columns, scroll: { offset: 0, bodyRows: 20 }, view: {} }) as never
@@ -553,8 +553,9 @@ fiveMinute('warn once with keep warm off, and Warm now pings once on demand', as
   expect(toasts).toEqual(['Cache expires in 40s · Warm now to keep it'])
   expect(fork.calls).toBe(0)
 
+  // Warm now is in the detail, with a key of its own while the band has the focus.
+  await openDetail($)
   const ui = await band($, 'terminal')
-  // Warm now has a key of its own while the band has the focus.
   expect((await ui.find({ key: 'warm' }))?.props.hotkey).toBe('w')
   await ui.press({ key: 'warm' })
   expect(fork.calls).toBe(1)
@@ -565,6 +566,7 @@ fiveMinute('warn once with keep warm off, and Warm now pings once on demand', as
 fiveMinute('Warm now does nothing while a turn runs, and never pings twice at once', async ($, on) => {
   const { clock, toasts, fork, request, surfaces } = await boot($, on)
   await request({ read: 0, written: 60_000, uncached: 30, output: 100 })
+  await openDetail($)
   const ui = await band($, 'terminal')
 
   await $.turn.start({ text: 'go on', turnId: 't2' })
@@ -579,7 +581,6 @@ fiveMinute('Warm now does nothing while a turn runs, and never pings twice at on
     await clock.sleep(5000)
     return { isAnswered: true, text: 'ok', usage: { input_tokens: 12, output_tokens: 3, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 0 } }
   }
-  await openDetail($)
   const desktop = await band($, 'desktop', 200)
   const first = desktop.press({ key: 'warm' })
   await clock.advance(1000)
@@ -615,6 +616,7 @@ slow('auto learns the entry life once the transcript holds the write, though it 
   await request(THREE[0]!)
   await $.turn.complete({ answer: 'done', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer', usage: null } as never)
   await clock.advance(5 * 1000)
+  await openDetail($)
   const early = await band($, 'terminal')
   expect(await textsOf(early)).toContain('1 hour cache, assumed')
   await early.unmount()
@@ -659,28 +661,22 @@ slow('closed, the band is one line: the countdown, the cache length, the hit rat
   expect(text).toContain('● 59:50')
   // The countdown's bar is solid cells: the life left in the warm color over a dim track.
   expect(colorsIn(root)).toEqual(expect.arrayContaining(['success', 'inactive']))
-  expect(text).toContain('1 hour cache, assumed')
-  // The last request's hit rate and the session's, both on the first line.
-  expect(text).toContain('hit 96.73% last request · 65.39% this session')
+  // Closed, the first line is the countdown and keep warm; the cache length, the hit rates and
+  // Warm now wait for the detail.
+  expect(text).not.toContain('cache')
+  expect(text).not.toContain('%')
+  expect(text).not.toContain('requests')
+  expect(await labelsOf(terminal)).toEqual(['Warm: off ▴', 'More ▴'])
+  await openDetail($)
+  const open = await band($, 'terminal')
+  expect(await textsOf(open)).toContain('1 hour cache, assumed')
+  expect(await textsOf(open)).toContain('hit 96.73% last request · 65.39% this session')
   // Where the band is short of room the two rates are named first.
   const narrow = await band($, 'terminal', 80)
   expect(await textsOf(narrow)).toContain('request 96.73% · session 65.39%')
   await narrow.unmount()
-  // The words shorten before the bar does, so the line stays one row with the whole bar while the
-  // short wordings fit, and the bar gives up cells only to keep the line whole.
-  const barCells = async (ui: Awaited<ReturnType<typeof band>>) =>
-    (await ui.findAll({ type: 'Text' })).filter(t => (t as unknown as Node).props?.backgroundColor).reduce((n, t) => n + t.text.length, 0)
-  for (const [columns, cells] of [[111, 10], [107, 6]] as const) {
-    const ui = await band($, 'terminal', columns)
-    const [top] = await ui.findAll({ type: 'Box' })
-    expect(linesOf(top), `${columns} wide`).toBe(2)
-    expect(await textsOf(ui), `${columns} wide`).toContain('request 96.73% · session 65.39%')
-    expect(await barCells(ui), `${columns} wide`).toBe(cells)
-    await ui.unmount()
-  }
-  // The session's other numbers wait for the detail.
-  expect(text).not.toContain('requests')
-  expect(await labelsOf(terminal)).toEqual(['Warm: off', 'Warm now', 'More ▴'])
+  await open.unmount()
+  await closeDetail($)
   // One line, then the line another mod drew in the same place.
   expect(linesOf(root)).toBe(2)
   expect(text.endsWith('drawn by Claude Code')).toBe(true)
@@ -699,7 +695,7 @@ slow('closed, the band is one line: the countdown, the cache length, the hit rat
   await clock.advance(61 * MINUTE)
   const expired = await band($, 'terminal')
   expect(await textsOf(expired)).toContain('expired  next message re-writes 63K tokens (~$0.51)')
-  expect(await labelsOf(expired)).toEqual(['Warm: off', 'Compact', 'More ▴'])
+  expect(await labelsOf(expired)).toEqual(['Warm: off ▴', 'Compact', 'More ▴'])
 })
 
 slow('the Desktop band is a collapsed row or open with its detail, and the choice is kept', async ($, on) => {
@@ -728,7 +724,7 @@ slow('the Desktop band is a collapsed row or open with its detail, and the choic
 
   // The terminal has the app's own fold for its band, so it draws its first line whatever the Desktop chose.
   const terminal = await band($, 'terminal', 200)
-  expect(await labelsOf(terminal)).toEqual(['Warm before expiry: automatic ▴', 'Stop after idle: 3 hours ▴', 'Warm: on', 'Warm now', 'More ▴'])
+  expect(await labelsOf(terminal)).toEqual(['Warm: 3h ▴', 'More ▴'])
   await terminal.unmount()
 
   // ☰ opens the band with its detail, and Less collapses it again.
@@ -744,12 +740,12 @@ slow('the Desktop band is a collapsed row or open with its detail, and the choic
   await request({ read: 0, written: 60_000, uncached: 20, output: 300 })
   expect(await labelsOf(desktop)).toEqual(['0', '3', '8', '☰'])
   expect((await desktop.find({ key: 'cap-3h' }))?.props.dimColor).toBeUndefined()
-  // /cache-maxxer hide collapses it whatever the detail; /cache-maxxer show or more opens it.
-  await $.command.run({ command: 'cache-maxxer', args: 'more' } as never)
+  // /limit-band hide collapses it whatever the detail; /limit-band show or more opens it.
+  await $.command.run({ command: 'limit-band', args: 'more' } as never)
   expect(await mainLabelsOf(desktop)).toEqual(['Warm: on', 'Warm now', 'Less ▾'])
-  await $.command.run({ command: 'cache-maxxer', args: 'hide' } as never)
+  await $.command.run({ command: 'limit-band', args: 'hide' } as never)
   expect(await labelsOf(desktop)).toEqual(['0', '3', '8', '☰'])
-  await $.command.run({ command: 'cache-maxxer', args: 'show' } as never)
+  await $.command.run({ command: 'limit-band', args: 'show' } as never)
   expect(await mainLabelsOf(desktop)).toEqual(['Warm: on', 'Warm now', 'Less ▾'])
   await desktop.press({ key: 'more' })
 
@@ -764,8 +760,8 @@ slow('the Desktop band is a collapsed row or open with its detail, and the choic
 
   // A word the command does not take is answered with the usage line and changes nothing.
   for (const args of ['more x', 'less x', 'hide x', 'show x', 'warm x', 'keep on x', 'keep off x', 'keep maybe']) {
-    const answer = await $.command.run({ command: 'cache-maxxer', args } as never)
-    expect(answer).toEqual({ text: expect.stringMatching(/^Usage: \/cache-maxxer /) })
+    const answer = await $.command.run({ command: 'limit-band', args } as never)
+    expect(answer).toEqual({ text: expect.stringMatching(/^Usage: \/limit-band /) })
   }
   expect(await labelsOf(desktop)).toEqual(['0', '3', '8', '☰'])
 })
@@ -854,17 +850,25 @@ fiveMinute('keep warm shows its choices in the band whenever it is on, and they 
 
   for (const surface of ['terminal'] as const) {
     const ui = await band($, surface, 160)
-    expect(await ui.find({ key: 'lead' })).toBeUndefined()
+    expect(await ui.find({ key: 'cap' })).toBeUndefined()
 
-    // Keep warm on brings its choices, the detail closed; each ping has its own notice, so the
-    // count of them waits for the detail.
+    // Closed, one Warm button: it opens a list of off and every idle cap, on one row where it fits.
+    expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: off ▴')
     await ui.press({ key: 'keep' })
-    expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: on')
+    expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: off ▾')
+    expect((await ui.find({ key: 'warm:off' }))?.props.variant).toBe('primary')
+    expect((await labelsOf(ui)).slice(0, 10)).toEqual(['off', '1h', '2h', '3h', '4h', '5h', '6h', '7h', '8h', 'always'])
+    await ui.press({ key: 'warm:3h' })
+    expect(await ui.find({ key: 'warm:3h' })).toBeUndefined()
+    expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: 3h ▴')
     expect((await ui.find({ key: 'keep' }))?.props.variant).toBe('primary')
-    // The row carries no label of its own: its choices say what they are.
-    expect(await textsOf(ui)).not.toContain('Keep warm')
+    expect(await ui.find({ key: 'cap' })).toBeUndefined()
     expect(await textsOf(ui)).not.toContain('No pings yet.')
-    // A closed choice is a button that says it opens: its arrow and a hint to click it.
+
+    // Open, Warm is a toggle and its two choices are buttons that say they open: an arrow and a hint.
+    await ui.press({ key: 'more' })
+    expect((await ui.find({ key: 'keep' }))?.props.label).toBe('Warm: on')
+    expect(await textsOf(ui)).not.toContain('Keep warm')
     expect((await ui.find({ key: 'lead' }))?.props.label).toBe('Warm before expiry: automatic ▴')
     expect((await ui.find({ key: 'cap' }))?.props.label).toBe('Stop after idle: 3 hours ▴')
     expect(await textsOf(ui)).toContain('click to change')
@@ -877,7 +881,7 @@ fiveMinute('keep warm shows its choices in the band whenever it is on, and they 
     expect((await ui.find({ key: 'lead' }))?.props.label).toBe('Warm before expiry: automatic ▾')
     expect((await ui.find({ key: 'cap' }))?.props.label).toBe('Stop after idle: 3 hours ▴')
     const open = await labelsOf(ui)
-    expect(open.filter(l => !['Warm: on', 'Warm now', 'More ▴', 'Warm before expiry: automatic ▾', 'Stop after idle: 3 hours ▴'].includes(l as string))).toEqual(['automatic', '1 minute', '2 minutes', '4 minutes', '8 minutes'])
+    expect(open.filter(l => !['Warm: on', 'Warm now', 'Less ▾', 'Warm before expiry: automatic ▾', 'Stop after idle: 3 hours ▴'].includes(l as string))).toEqual(['automatic', '1 minute', '2 minutes', '4 minutes', '8 minutes'])
     if (surface === 'terminal') expect(linesOf((await ui.findAll({ type: 'Box' }))[0]!)).toBe(closedLines + 5)
     expect((await ui.find({ key: 'lead:auto' }))?.props.variant).toBe('primary')
     expect((await ui.find({ key: 'lead:2m' }))?.props.variant).toBeUndefined()
@@ -893,9 +897,7 @@ fiveMinute('keep warm shows its choices in the band whenever it is on, and they 
     expect((await ui.find({ key: 'cap' }))?.props.label).toBe('Stop after idle: never ▴')
 
     // With the detail open, the count of pings joins the row.
-    await ui.press({ key: 'more' })
     expect(await textsOf(ui)).toContain('No pings yet.')
-    await ui.press({ key: 'more' })
     for (const [picker, value] of [['lead', 'auto'], ['cap', '3h']] as const) {
       await ui.press({ key: picker })
       await ui.press({ key: `${picker}:${value}` })
@@ -907,7 +909,7 @@ fiveMinute('keep warm shows its choices in the band whenever it is on, and they 
       if (by === 'button') await ui.press({ key: 'keep' })
       else await (isOn ? keepWarmOff($) : keepWarmOn($))
       isOn = !isOn
-      expect(Boolean(await ui.find({ key: 'lead' })), `${surface}: keep warm ${isOn ? 'on' : 'off'}`).toBe(isOn)
+      expect(Boolean(await ui.find({ key: 'cap' })), `${surface}: keep warm ${isOn ? 'on' : 'off'}`).toBe(isOn)
       expect((await ui.find({ key: 'keep' }))?.props.label).toBe(`Warm: ${isOn ? 'on' : 'off'}`)
     }
     expect(isOn).toBe(false)
@@ -955,9 +957,9 @@ slow('the band never draws a row wider than itself and loses nothing, from 40 to
   await request({ read: 0, written: 63_000, uncached: 20, output: 100 })
   await clock.advance(10 * 1000)
   // Closed, every piece of the first line is there at every width, whatever row it landed on.
-  await expectBandFits($, 'warm, closed', ['● 59:50', '%', 'session', 'Warm: off'])
+  await expectBandFits($, 'warm, closed', ['● 59:50', 'Warm: off', 'More ▴'])
   await openDetail($)
-  await expectBandFits($, 'warm, open, two breaks', ['● 59:50', 'This session', '5 requests', 'Last break', 'and 1 more'])
+  await expectBandFits($, 'warm, open, two breaks', ['● 59:50', '%', 'session', 'This session', '5 requests', 'Last break', 'and 1 more'])
   await keepWarmOn($)
   await expectBandFits($, 'warm, open, keep warm on', ['automatic ▴', 'Stop', 'No pings yet.'])
   const ui = await band($, 'terminal')
@@ -1016,9 +1018,14 @@ test('the cache band and the 5-hour limit draw on one row, and the limit moves u
     expect(root!.props.flexDirection).toBe('row')
     expect(await ui.find({ key: 'limit-band' })).toBeDefined()
     expect(await textsOf(ui)).toContain('42% 1h30m')
-    expect(await labelsOf(ui)).toContain(surface === 'desktop' ? '☰' : 'Warm: off')
+    expect(await labelsOf(ui)).toContain(surface === 'desktop' ? '☰' : 'Warm: off ▴')
     await ui.unmount()
   }
+  // A terminal too narrow for both: the limits go under the band, which keeps the whole width
+  const narrow = await band($, 'terminal', 70)
+  expect((await narrow.findAll({ type: 'Box' }))[0]!.props.flexDirection).toBe('column')
+  expect(await labelsOf(narrow)).toContain('More ▴')
+  await narrow.unmount()
   await openDetail($)
   const open = await band($, 'desktop')
   expect((await open.find({ key: 'row' }))!.props.flexDirection).toBe('column')

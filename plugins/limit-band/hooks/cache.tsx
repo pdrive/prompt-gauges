@@ -16,7 +16,7 @@ import { makeView, summaryText, type View } from './view'
 // Taken from vayaan-labs/cache-maxxer 1.0.0 (MIT, see LICENSE-cache-maxxer). Its band is drawn by
 // register.tsx, on the same row as the limits; everything else it hooks is here.
 
-const COMMAND = 'cache-maxxer'
+const COMMAND = 'limit-band'
 
 // Asks for one word so the reply costs next to nothing; the request is there to read the cache.
 const PING_PROMPT = 'Reply with exactly one word: ok. Do not use any tools.'

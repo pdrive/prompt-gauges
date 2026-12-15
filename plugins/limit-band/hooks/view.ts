@@ -15,7 +15,8 @@ export type View = {
   settings: CacheSettings
   pings: Pings
   paused: string
-  // Which keep-warm picker is open ('lead' or 'cap'), else empty; always empty while keep warm is off
+  // Which keep-warm picker is open ('lead' or 'cap'), else empty; while keep warm is off only the closed
+  // terminal band's Warm list ('cap'), which turns it on
   picker: Picker
   // Whether the band shows the session's detail above its first line
   expanded: boolean
@@ -50,7 +51,7 @@ export function makeView(a: {
   const ttl = ttlInfo(a.ttlSetting, a.cache.ttlMs)
   const { now, picker, ...rest } = a
   const leftMs = a.cache.startedAt + ttl.ms - now
-  const isPickerOpen = a.settings.keepWarm && (picker === 'lead' || picker === 'cap')
+  const isPickerOpen = (a.settings.keepWarm && picker === 'lead') || (picker === 'cap' && (a.settings.keepWarm || !a.expanded))
   return { ...rest, ttl, leftMs, isExpired: leftMs <= 0, picker: isPickerOpen ? (picker as Picker) : '' }
 }
 
@@ -98,7 +99,7 @@ export function pingsItems(v: View): string[] {
   return parts
 }
 
-// What /cache-maxxer says where nothing draws (a -p run).
+// What /limit-band says where nothing draws (a -p run).
 export function summaryText(v: View): string {
   const keep = `Keep warm is ${v.settings.keepWarm ? 'on' : 'off'}.`
   if (v.cache.startedAt === 0) return `Cache Maxxer: no cache yet. ${keep}`

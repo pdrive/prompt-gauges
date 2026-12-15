@@ -32,6 +32,9 @@ const HOUR = 3_600_000
 const FIVE_HOURS = 5 * HOUR
 const SEVEN_DAYS = 7 * 24 * HOUR
 const TICK = '#bdbdbd'
+// The narrowest the terminal's cache band is given beside the limits: its countdown and buttons on
+// one row in its frame. Narrower, the limits go under it.
+const MIN_BAND_COLUMNS = 44
 // Orange and red far enough apart to tell without the other beside them
 export const PACE_COLORS: Record<Pace, string> = { ok: '#3cc43c', ahead: '#ff9800', over: '#e53935' }
 
@@ -233,6 +236,9 @@ export function barSvg(percent: number, pace: Pace, elapsed: number | null, widt
   )
 }
 
+// Columns the terminal's limits take: "5h ", the bar, a space and the text.
+export const terminalLimitsWidth = (runs: { text: string }[]) => 3 + BAR_CELLS + 1 + runs.reduce((n, r) => n + r.text.length, 0)
+
 // The terminal's bar in cells, the clock's cell drawn as a tick: runs of one kind each.
 export function barCells(percent: number, elapsed: number | null): { kind: 'fill' | 'track' | 'tick'; text: string }[] {
   const filled = Math.round((BAR_CELLS * Math.min(Math.max(percent, 0), 100)) / 100)
@@ -270,8 +276,15 @@ export function usageFileText(limits: Limits, previous: string | null, now: numb
   })
 }
 
+// The `show` setting: what the band draws. Anything else reads as both.
+export function toShow(v: unknown): { cache: boolean; limits: boolean } {
+  return { cache: v !== 'limits', limits: v !== 'cache' }
+}
+
 export const register: Register = (on, options) => {
-  registerCache(on, options)
+  const show = toShow(options.show)
+  // A hidden cache band takes its hooks with it: no keep-warm pings or expiry notices for a band not on screen.
+  if (show.cache) registerCache(on, options)
   const cacheCfg = readCfg(options)
   const paceCfg = toPaceConfig(options)
   const usageFile = typeof options.usage_file === 'string' ? options.usage_file.trim() : ''
@@ -303,7 +316,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    await startCache($, cacheCfg)
+    if (show.cache) await startCache($, cacheCfg)
     try {
       const saved = toWeek(await $.store.get('week'))
       await update($, weekAtom, () => saved)
@@ -347,7 +360,8 @@ export const register: Register = (on, options) => {
     // The cache band, and what mods after this one draw under it: inside the band, or with `split` handed
     // back apart, so the Desktop's limits share a row with the band alone (in the band's column they sink
     // to its bottom). `band` is null where the cache band draws nothing.
-    const cacheBand = async (split = false): Promise<{ band: RenderNode | null | undefined; under: RenderNode | null | undefined }> => {
+    const cacheBand = async (split = false, columns = e.props.bodyColumns): Promise<{ band: RenderNode | null | undefined; under: RenderNode | null | undefined }> => {
+      if (!show.cache) return { band: null, under: await next(e) }
       const v = await viewOf($, cacheCfg)
       // Before the first request the terminal's band draws only once asked for, to say there is no cache
       // yet; the Desktop's collapsed row always draws, so keep warm can be set before then.
@@ -367,20 +381,18 @@ export const register: Register = (on, options) => {
         const side = chart ? <desk.Svg key="week" source={chart.source} alt={chart.alt} width={chart.width} /> : null
         return { band: desktopBand(desk, v, actions, inside, side), under }
       }
-      return { band: terminalBand(el as ElementTable<'terminal'>, v, e.props.bodyColumns, actions, inside), under }
+      return { band: terminalBand(el as ElementTable<'terminal'>, v, columns, actions, inside), under }
     }
 
     await read($, tickAtom)
     const limits = await read($, limitsAtom)
     const five = limits.fiveHour
-    if (e.props.hasSurvey || five === null) {
+    if (e.props.hasSurvey || five === null || !show.limits) {
       const { band, under } = await cacheBand()
       return band ?? under
     }
 
     const isDesktop = e.surface === 'desktop'
-    const { band, under } = await cacheBand(isDesktop)
-    const rest = withTabularDigits(isDesktop ? band : (band ?? under))
     const now = await $.clock.now()
     const pct = shownPercent(five, now)
     const pace = paceOf(five, FIVE_HOURS, now, paceCfg)
@@ -388,8 +400,14 @@ export const register: Register = (on, options) => {
     const seven = limits.sevenDay
     const runs = textRuns(five, seven, now, paceCfg)
     const title = barTitle(five, now, paceCfg)
-    // Beside Cache Maxxer's band on one row, except when its detail is open: then under it, full width.
-    const isUnder = !(await read($, cacheHidden)) && (await read($, cacheExpanded))
+    // Beside the cache band on one row, except when its detail is open, or in a terminal too narrow for
+    // both: then under it. The terminal's band lays itself out in the columns it is given, so it gets
+    // what the limits leave.
+    const isOpen = !(await read($, cacheHidden)) && (await read($, cacheExpanded))
+    const besideColumns = e.props.bodyColumns - terminalLimitsWidth(runs) - 2
+    const isUnder = isOpen || (!isDesktop && besideColumns < MIN_BAND_COLUMNS)
+    const { band, under } = await cacheBand(isDesktop, isDesktop || isUnder ? e.props.bodyColumns : besideColumns)
+    const rest = withTabularDigits(isDesktop ? band : (band ?? under))
     const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', columnGap: 2 } as const
     const column = { flexDirection: 'column', rowGap: 1 } as const
     const outer = isUnder ? column : row

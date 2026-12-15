@@ -72,11 +72,15 @@ export type ButtonSpec = { key: string; label: string; isPrimary: boolean; isDim
 // or closes the detail. Each has a key that presses it while the band has the focus.
 export function mainButtons(v: View, a: Actions): ButtonSpec[] {
   const hasCache = v.cache.startedAt > 0
-  const specs: ButtonSpec[] = [
-    { key: 'keep', label: `Warm: ${v.settings.keepWarm ? 'on' : 'off'}`, isPrimary: v.settings.keepWarm, hotkey: 'k', press: a.toggleKeepWarm },
-  ]
+  const on = v.settings.keepWarm
+  // Closed, the terminal's band has one Warm button for keep warm and its idle cap: it opens their list.
+  const keep: ButtonSpec = v.expanded
+    ? { key: 'keep', label: `Warm: ${on ? 'on' : 'off'}`, isPrimary: on, hotkey: 'k', press: a.toggleKeepWarm }
+    : { key: 'keep', label: `Warm: ${on ? capWord(v.settings.idleCap) : 'off'} ${v.picker === 'cap' ? '▾' : '▴'}`, isPrimary: on, hotkey: 'k', press: () => a.togglePicker('cap') }
+  const specs: ButtonSpec[] = [keep]
   // A ping takes a few seconds to come back; meanwhile the button says it is on its way.
-  if (hasCache && !v.isExpired) specs.push({ key: 'warm', label: v.isPinging ? 'Warming…' : 'Warm now', isPrimary: false, isDim: v.isPinging, hotkey: 'w', press: a.warmNow })
+  // Collapsed, the terminal's band keeps to the countdown and keep warm; Warm now waits in the detail.
+  if (hasCache && !v.isExpired && v.expanded) specs.push({ key: 'warm', label: v.isPinging ? 'Warming…' : 'Warm now', isPrimary: false, isDim: v.isPinging, hotkey: 'w', press: a.warmNow })
   if (hasCache && v.isExpired) specs.push({ key: 'compact', label: 'Compact', isPrimary: false, hotkey: 'c', press: a.compact })
   // The detail opens above the first line, so the arrows point up to open and down to close.
   specs.push({ key: 'more', label: v.expanded ? 'Less ▾' : 'More ▴', isPrimary: false, hotkey: 'm', press: a.toggleExpanded })
@@ -123,6 +127,8 @@ function statusItems(v: View): Item[] {
   }
   items.push({ key: 'track', runs: bar(TRACK), alts: [bar(SHORT_TRACK)], isShrunkLast: true })
   if (tone !== 'warm') items.push({ key: 'word', runs: [{ text: stateWord(v).toLowerCase(), tone }] })
+  // The cache's length and the hit rates show in the detail; collapsed, the line is the countdown.
+  if (!v.expanded) return items
   const isHour = v.ttl.ms >= 600_000
   items.push({ key: 'length', runs: [muted(ttlLabel(v))], alts: [[muted(v.ttl.isKnown ? (isHour ? '1h cache' : '5m cache') : '1h, assumed')]] })
   const last = lastRequest(v)
@@ -422,6 +428,17 @@ function keepWarmRows(el: Common, v: View, a: Actions, s: Surface, columns: numb
   return [...out, ...drawn.slice(0, at), ...options, ...drawn.slice(at)]
 }
 
+// The closed terminal band's Warm list: off, or on until idle for each cap, the current one highlighted.
+const capWord = (cap: string) => (cap === 'none' ? 'always' : cap)
+
+function warmCells(v: View, a: Actions, s: Surface): Cell[] {
+  return ['off', ...OPTIONS.cap.map(o => o.value)].map(value => {
+    const label = value === 'off' ? 'off' : capWord(value)
+    const isOn = value === 'off' ? !v.settings.keepWarm : v.settings.keepWarm && v.settings.idleCap === value
+    return { key: `warm:${value}`, width: s.buttonWidth(label), button: { key: `warm:${value}`, label, isPrimary: isOn, press: () => a.warmFor(value) } }
+  })
+}
+
 // ---- The band ----
 
 type Parts = {
@@ -466,7 +483,11 @@ function bandBody(el: Common, v: View, columns: number, a: Actions, s: Surface, 
     if (v.history.length > 0) lines.push(...sectionRows(el, { key: 'recent', label: recentLabel(v), cells: r => recentCells(v, r) }, room))
     if (v.breaks.length > 0) lines.push(...sectionRows(el, { key: 'break', label: 'Last break', cells: r => breakCells(v, r) }, room))
   }
-  if (v.settings.keepWarm) lines.push(...keepWarmRows(el, v, a, s, room))
+  if (v.expanded && v.settings.keepWarm) lines.push(...keepWarmRows(el, v, a, s, room))
+  if (!v.expanded) {
+    if (v.picker === 'cap') lines.push(...flowRows(warmCells(v, a, s), c => c.width, 2, room).map((row, i) => buttonRow(row, `warmfor${i}`)))
+    if (v.settings.keepWarm && v.paused !== '') lines.push(textEl(el, [muted(`Paused: idle for ${v.paused}.`)], 'paused'))
+  }
   // A blank row keeps the solid bar of the first line clear of the row above it.
   if (lines.length > 0) lines.push(<Box key="above-main" height={1} />)
   lines.push(...main)
