@@ -83,8 +83,8 @@ One row above the prompt: the prompt cache on the left, the usage limits on the 
 
 Claude Code caches the conversation for 5 minutes or an hour; a message after it lapses re-writes the whole context at full price. The band shows:
 
-- **the countdown** to the cache's expiry, its dot green while warm, orange in the last sixth, red in the last thirtieth, then a red `expired` with what the next message re-writes;
-- **keep warm**: a one-word request shortly before expiry (`lead`) keeps the cache alive, until you have been idle for `idle_cap`. On the desktop, `0` turns it off and `3`/`8` turn it on with that idle cap; `warm` is green while on, orange once paused for idleness, red while off;
+- **the countdown** to the cache's expiry, green while keep warm will renew it; otherwise orange `expiring` in the last sixth, red in the last thirtieth, then a red `expired` with what the next message re-writes;
+- **keep warm**: a one-word request shortly before expiry (`lead`) keeps the cache alive, until you have been idle for `idle_cap`. On the desktop, `0` turns it off and `3`/`8` turn it on with that idle cap; `warm` is green while on, red while off, and becomes an orange `paused` once the next renewal would fall past the idle cap;
 - **☰ opens the detail**: the countdown and hit rates (last request, this session), the session's tokens read and written with what they cost and saved, the last ten requests with any cache break and its cause, keep warm's settings as steppers, and the 7-day limit as a chart with a forecast to its reset. In the terminal the closed band is one line: the countdown, **Warm: 3h ▴**, its value green while it will renew, orange `paused` once the next renewal would fall past the idle cap, red `off`, which lists off and each idle cap, and **More ▴**, which opens the rest, with **Warm now**. In a terminal too narrow for both, the limits sit under it:
 
 ![limit-band in a narrow terminal: the cache countdown, Warm: 3h and More in a frame, the limits under it](docs/screenshot-terminal.png)

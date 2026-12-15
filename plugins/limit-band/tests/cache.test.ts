@@ -153,7 +153,7 @@ const altsOf = async (ui: { findAll: (q: { type: string }) => Promise<{ props: {
 
 // The color of the collapsed Desktop row's "warm": green on, orange paused, red off.
 const warmerColor = async (ui: { findAll: (q: { type: string }) => Promise<{ text: string; props: { color?: unknown } }[]> }) =>
-  (await ui.findAll({ type: 'Text' })).find(t => t.text === 'warm')?.props.color
+  (await ui.findAll({ type: 'Text' })).find(t => t.text === 'warm' || t.text === 'paused')?.props.color
 
 // The band's own buttons, without the rows of keep-warm choices the open Desktop band shows.
 const mainLabelsOf = async (ui: { findAll: (q: { type: string }) => Promise<{ props: { key?: unknown; label?: unknown } }[]> }) =>
@@ -549,8 +549,11 @@ idleCap('keep warm stops once the person has been idle past the cap', async ($, 
   await openDetail($)
   expect(await readableOf(await band($, 'terminal'))).toMatch(/Paused(: no renewal past| at) 1h idle\./)
   await closeDetail($)
-  // Collapsed, the Desktop says it by color: "warm" goes orange.
-  expect(await warmerColor(await band($, 'desktop'))).toBe('#ff9800')
+  // Collapsed, the Desktop says it as the terminal does: "paused" in orange in place of "warm".
+  const desk = await band($, 'desktop')
+  expect(await warmerColor(desk)).toBe('#ff9800')
+  expect(await textsOf(desk)).toContain('paused')
+  await desk.unmount()
 
   await clock.advance(10 * MINUTE)
   expect(fork.calls).toBe(pinged)
@@ -1103,4 +1106,18 @@ fiveMinute('expiring soon shortens to expiring to keep the closed band one row',
   expect(await textsOf(narrow)).toContain('expiring')
   expect(await textsOf(narrow)).not.toContain('expiring soon')
   expect(linesOf(root)).toBe(2)
+})
+
+fiveMinute('while keep warm will renew the entry, the countdown stays green and says nothing of expiring', async ($, on) => {
+  const { clock, request } = await boot($, on)
+  await keepWarmOn($)
+  await request({ read: 0, written: 60_000, uncached: 30, output: 100 })
+  // 45 seconds left of five minutes, before the ping at 40: in its last sixth, still to be renewed
+  await clock.advance(4 * MINUTE + 15 * 1000)
+  const renewing = await band($, 'terminal')
+  expect(await textsOf(renewing)).not.toContain('expiring')
+  await renewing.unmount()
+  // With keep warm off it says so
+  await keepWarmOff($)
+  expect(await textsOf(await band($, 'terminal'))).toContain('expiring')
 })

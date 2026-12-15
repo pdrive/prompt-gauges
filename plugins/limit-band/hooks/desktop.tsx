@@ -386,7 +386,7 @@ function chip(el: Desktop, v: View, a: Actions, rest: JSX.Element) {
           ·
         </Text>
         <Text key="chip-warm" color={warmColor}>
-          warm
+          {warm && v.paused !== '' ? 'paused' : 'warm'}
         </Text>
         <Box key="chip-caps" flexDirection="row" alignItems="center" columnGap={0}>
           {CHIP_CAPS.map(capButton)}

@@ -55,16 +55,21 @@ export function makeView(a: {
   return { ...rest, ttl, leftMs, isExpired: leftMs <= 0, picker: isPickerOpen ? (picker as Picker) : '' }
 }
 
-// Green while warm, amber in the last sixth of the entry's life, red in the last thirtieth, grey once expired.
+// Whether keep warm will renew this entry before it lapses: on, and not paused past the idle cap.
+export const willRenew = (v: View) => v.settings.keepWarm && v.paused === ''
+
+// Green while warm, amber in the last sixth of the entry's life, red in the last thirtieth, grey once
+// expired; green to the end while keep warm will renew it, as the countdown is about to start over.
 export function stateTone(v: View): Tone {
   if (v.isExpired) return 'muted'
+  if (willRenew(v)) return 'warm'
   if (v.leftMs <= v.ttl.ms / 30) return 'danger'
   if (v.leftMs <= v.ttl.ms / 6) return 'warn'
   return 'warm'
 }
 
 export const stateWord = (v: View): string =>
-  v.isExpired ? 'Expired' : v.leftMs <= v.ttl.ms / 6 ? 'Expiring soon' : 'Warm'
+  v.isExpired ? 'Expired' : !willRenew(v) && v.leftMs <= v.ttl.ms / 6 ? 'Expiring soon' : 'Warm'
 
 export const hitRate = (r: { read: number; written: number; uncached: number }): number =>
   pct(r.read, r.read + r.written + r.uncached)
